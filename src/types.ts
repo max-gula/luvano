@@ -19,13 +19,24 @@ export interface PergolaModel {
   imageUrl?: string;
 }
 
+export interface UpgradeSize {
+  dimensions: string;
+  price: number;
+}
+
 export interface Upgrade {
   id: string;
   name: string;
-  price: number;
   description?: string;
   imageUrl?: string;
+  price?: number; // Base price or fallback
+  modelPricing?: {
+    [key in PergolaRange]?: {
+      sizes: UpgradeSize[];
+      notCompatible?: boolean;
+    }
+  };
   exclusiveTo?: PergolaRange[];
 }
 
-export type ViewState = 'home' | 'ranges' | 'upgrades' | 'process' | 'projects' | 'enquire' | 'contact' | 'configurator' | 'privacy' | 'terms';
+export type ViewState = 'home' | 'ranges' | 'upgrades' | 'process' | 'projects' | 'enquire' | 'contact' | 'configurator' | 'privacy' | 'terms' | 'warranty';

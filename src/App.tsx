@@ -1,14 +1,50 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { 
-  Menu, X, ChevronRight, ArrowRight, Phone, Mail, MapPin, 
+  Menu, X, ChevronRight, ChevronLeft, ArrowRight, Phone, Mail, MapPin, 
   Check, Info, Camera, Upload, Settings, Zap, Shield, Star,
-  ArrowUpRight, Plus, Minus, Instagram, ShoppingCart
+  ArrowUpRight, Plus, Minus, Instagram, ShoppingCart, Layout,
+  Sun, Wind, Tornado, ShieldCheck, Truck
 } from 'lucide-react';
 import { PERGOLA_MODELS, UPGRADES, BUDGET_BRACKETS } from './constants';
 import { ViewState, PergolaRange, PergolaModel, Upgrade } from './types';
 
 // --- Components ---
+
+const FAQItem: React.FC<{ 
+  question: string, 
+  answer: string, 
+  isOpen: boolean, 
+  onToggle: () => void 
+}> = ({ question, answer, isOpen, onToggle }) => {
+  return (
+    <div 
+      className={`group border border-white/5 transition-all duration-500 cursor-pointer overflow-hidden ${isOpen ? 'bg-white/5 border-white/20' : 'bg-zinc-900/20 hover:bg-zinc-900/40 hover:border-white/10'}`}
+      onClick={onToggle}
+    >
+      <div className="p-8 flex justify-between items-center">
+        <h3 className={`text-lg transition-colors duration-300 ${isOpen ? 'text-white' : 'text-zinc-300 group-hover:text-white'}`}>{question}</h3>
+        <div className={`transition-transform duration-500 ${isOpen ? 'rotate-180' : ''}`}>
+          <Plus size={20} className={isOpen ? 'text-white' : 'text-zinc-500'} />
+        </div>
+      </div>
+      <AnimatePresence>
+        {isOpen && (
+          <motion.div
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: 'auto', opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.5, ease: [0.4, 0, 0.2, 1] }}
+          >
+            <div className="px-8 pb-8 text-zinc-400 leading-relaxed text-sm">
+              {answer}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+};
 
 const Navbar = ({ currentView, setView, cartCount, hasVisitedConfigurator, onCartClick }: { 
   currentView: ViewState, 
@@ -170,9 +206,14 @@ const Footer = ({ setView }: { setView: (v: ViewState) => void }) => (
             Architectural outdoor systems designed for the modern Australian lifestyle. Engineered for longevity, installed with precision.
           </p>
           <div className="flex gap-4">
-            <div className="w-10 h-10 rounded-full border border-white/10 flex items-center justify-center hover:bg-white/5 cursor-pointer transition-colors">
+            <a 
+              href="https://www.instagram.com/luvano.au/" 
+              target="_blank" 
+              rel="noopener noreferrer"
+              className="w-10 h-10 rounded-full border border-white/10 flex items-center justify-center hover:bg-white/5 cursor-pointer transition-colors"
+            >
               <Instagram size={18} className="text-white" />
-            </div>
+            </a>
           </div>
         </div>
         
@@ -183,6 +224,7 @@ const Footer = ({ setView }: { setView: (v: ViewState) => void }) => (
             <li><button onClick={() => setView('upgrades')} className="text-zinc-500 hover:text-white transition-colors text-sm">Upgrades</button></li>
             <li><button onClick={() => setView('process')} className="text-zinc-500 hover:text-white transition-colors text-sm">Our Process</button></li>
             <li><button onClick={() => setView('projects')} className="text-zinc-500 hover:text-white transition-colors text-sm">Projects</button></li>
+            <li><button onClick={() => setView('warranty')} className="text-zinc-500 hover:text-white transition-colors text-sm">Warranty</button></li>
           </ul>
         </div>
 
@@ -203,6 +245,7 @@ const Footer = ({ setView }: { setView: (v: ViewState) => void }) => (
         <div className="flex gap-8">
           <button onClick={() => setView('privacy')} className="text-zinc-600 hover:text-white transition-colors text-[10px] uppercase tracking-widest">Privacy Policy</button>
           <button onClick={() => setView('terms')} className="text-zinc-600 hover:text-white transition-colors text-[10px] uppercase tracking-widest">Terms of Service</button>
+          <button onClick={() => setView('warranty')} className="text-zinc-600 hover:text-white transition-colors text-[10px] uppercase tracking-widest">Warranty</button>
         </div>
       </div>
     </div>
@@ -216,6 +259,57 @@ const HomePage = ({ setView, onSelectRange, cartCount }: {
   onSelectRange: (r: PergolaRange) => void,
   cartCount: number
 }) => {
+  const [activeFaq, setActiveFaq] = useState<number | null>(null);
+  const [standardImageIdx, setStandardImageIdx] = useState(0);
+
+  const standardImages = [
+    "https://i.postimg.cc/L5X2tNBk/88845c8b-4d2c-467d-8c4d-0a57c9d1bcfd.png",
+    "https://i.postimg.cc/YCszkM3j/d3a388e2-e9d4-42dd-a7bb-2cc96aef2aaa.png",
+    "https://i.postimg.cc/0QqWR9kW/d38ab587-ec32-42bb-b032-8f5e7ea52c7a.png"
+  ];
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setStandardImageIdx(prev => (prev === standardImages.length - 1 ? 0 : prev + 1));
+    }, 5000);
+    return () => clearInterval(timer);
+  }, [standardImages.length]);
+
+  const faqs = [
+    {
+      q: "What is the lead time for a Luvano system?",
+      a: "Our standard lead time is 8 to 12 weeks from design approval to installation, depending on the complexity of the project and current demand."
+    },
+    {
+      q: "Do I need a permit for my pergola?",
+      a: "In many cases, our systems fall under exempt development. However, requirements vary by local council. We provide full architectural drawings to assist with any necessary applications."
+    },
+    {
+      q: "Are Luvano pergolas completely waterproof?",
+      a: "Yes, when the louvers are closed, our integrated gutter system efficiently channels water away, keeping your outdoor space dry even in heavy rain."
+    },
+    {
+      q: "Can the systems be customized to fit any space?",
+      a: "Absolutely. While we have standard sizes, our architectural systems can be custom-engineered to suit your specific site requirements and aesthetic vision."
+    },
+    {
+      q: "What maintenance is required?",
+      a: "Our marine-grade aluminium and high-quality finishes require minimal maintenance, typically just a simple wash with soapy water every few months to maintain their appearance."
+    },
+    {
+      q: "Are the smart features easy to use?",
+      a: "Yes, our systems integrate seamlessly with smartphone apps and home automation systems, allowing you to control louvers, lighting, and blinds with a single touch."
+    },
+    {
+      q: "What is the warranty on a Luvano system?",
+      a: "We provide a comprehensive 10-year structural warranty and a 5-year warranty on motors and electronic components, ensuring long-term peace of mind."
+    },
+    {
+      q: "Can I install the system myself?",
+      a: "Yes, we offer a DIY Supply Only option for experienced builders or homeowners. We provide detailed installation guides and technical support throughout the process."
+    }
+  ];
+
   return (
     <div className="overflow-hidden">
       {/* Hero Section */}
@@ -252,45 +346,111 @@ const HomePage = ({ setView, onSelectRange, cartCount }: {
         </div>
       </section>
 
+      {/* Revolving Gold Banner */}
+      <div className="bg-[#B8860B] py-3 overflow-hidden border-y border-white/10 relative z-10">
+        <motion.div 
+          className="flex whitespace-nowrap"
+          animate={{ x: [0, -1000] }}
+          transition={{ 
+            duration: 25, 
+            repeat: Infinity, 
+            ease: "linear" 
+          }}
+        >
+          {[...Array(10)].map((_, i) => (
+            <span key={i} className="text-[10px] uppercase tracking-[0.4em] font-bold text-black px-8 flex items-center gap-12">
+              <span className="flex items-center gap-3 text-white"><Zap size={14} className="fill-white" /> Flash Sale: 30% Off All Pergolas</span>
+              <span className="flex items-center gap-3 text-white"><Truck size={14} /> Free Delivery Victoria Wide</span>
+              <span className="flex items-center gap-3"><Sun size={14} /> Sun Protection</span>
+              <span className="flex items-center gap-3"><ShieldCheck size={14} /> 10 Year Warranty</span>
+              <span className="flex items-center gap-3"><Wind size={14} /> Wind Rating</span>
+              <span className="flex items-center gap-3"><Tornado size={14} /> Cyclone Rated</span>
+            </span>
+          ))}
+        </motion.div>
+      </div>
+
       {/* Value Proposition */}
       <section className="py-32 bg-white text-black">
         <div className="max-w-7xl mx-auto px-6">
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 lg:gap-24 items-start">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-16 lg:gap-24 items-center">
             <div className="order-1">
               <span className="text-[10px] uppercase tracking-[0.3em] text-zinc-400 font-semibold mb-6 block">The Luvano Standard</span>
-              <h2 className="text-3xl md:text-4xl serif leading-tight mb-8">Engineering excellence meets architectural vision.</h2>
-              <p className="text-zinc-600 text-lg mb-12 leading-relaxed">
+              <h2 className="text-4xl md:text-5xl serif leading-tight mb-8">Engineering excellence meets architectural vision.</h2>
+              <p className="text-zinc-600 text-lg mb-12 leading-relaxed max-w-xl">
                 We don't just build pergolas; we create outdoor environments that enhance your lifestyle and increase your property value. Our systems are engineered specifically for the Australian climate.
               </p>
-            </div>
-            
-            <div className="order-2 lg:row-span-2 relative aspect-[4/5] bg-zinc-100 overflow-hidden">
-              <img 
-                src="https://i.postimg.cc/L5X2tNBk/88845c8b-4d2c-467d-8c4d-0a57c9d1bcfd.png" 
-                alt="Engineering Excellence" 
-                className="w-full h-full object-cover"
-                referrerPolicy="no-referrer"
-              />
-            </div>
-
-            <div className="order-3">
-              <div className="grid grid-cols-2 gap-8">
-                <div>
-                  <h4 className="font-bold mb-2">Engineered Aluminium</h4>
-                  <p className="text-sm text-zinc-500">Marine-grade durability with zero maintenance required.</p>
+              
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-10 mt-16 pt-12 border-t border-zinc-100">
+                <div className="flex gap-5">
+                  <div className="w-12 h-12 bg-zinc-50 flex items-center justify-center shrink-0">
+                    <Shield size={22} className="text-zinc-900" />
+                  </div>
+                  <div>
+                    <h4 className="font-bold mb-2 uppercase text-[11px] tracking-widest">Engineered Aluminium</h4>
+                    <p className="text-sm text-zinc-500 leading-relaxed">Marine-grade durability with zero maintenance required.</p>
+                  </div>
                 </div>
-                <div>
-                  <h4 className="font-bold mb-2">Architectural Integration</h4>
-                  <p className="text-sm text-zinc-500">Designed to complement your home's existing aesthetic.</p>
+                <div className="flex gap-5">
+                  <div className="w-12 h-12 bg-zinc-50 flex items-center justify-center shrink-0">
+                    <Layout size={22} className="text-zinc-900" />
+                  </div>
+                  <div>
+                    <h4 className="font-bold mb-2 uppercase text-[11px] tracking-widest">Architectural Integration</h4>
+                    <p className="text-sm text-zinc-500 leading-relaxed">Designed to complement your home's existing aesthetic.</p>
+                  </div>
                 </div>
               </div>
+
               <button 
                 onClick={() => setView('configurator')} 
-                className="mt-16 w-full py-5 bg-black text-white text-[12px] uppercase tracking-[0.15em] font-semibold hover:bg-zinc-800 transition-colors flex items-center justify-center gap-6 cursor-pointer"
+                className="mt-16 w-full lg:w-auto px-12 py-5 bg-black text-white text-[10px] uppercase tracking-[0.2em] font-bold hover:bg-zinc-800 transition-all flex items-center justify-center gap-6 cursor-pointer"
               >
                 {cartCount > 0 && <ShoppingCart size={14} className="fill-white" />}
                 <span>Acquire Now</span>
               </button>
+            </div>
+            
+            <div className="order-2 relative aspect-[4/5] bg-zinc-100 overflow-hidden group cursor-grab active:cursor-grabbing">
+              <AnimatePresence mode="wait" initial={false}>
+                <motion.img 
+                  key={standardImageIdx}
+                  src={standardImages[standardImageIdx]} 
+                  alt="Engineering Excellence" 
+                  initial={{ opacity: 0, x: 50 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  exit={{ opacity: 0, x: -50 }}
+                  transition={{ 
+                    x: { type: "spring", stiffness: 300, damping: 30 },
+                    opacity: { duration: 0.4 }
+                  }}
+                  drag="x"
+                  dragConstraints={{ left: 0, right: 0 }}
+                  dragElastic={0.2}
+                  onDragEnd={(_, info) => {
+                    const swipeThreshold = 50;
+                    if (info.offset.x < -swipeThreshold) {
+                      setStandardImageIdx(prev => (prev === standardImages.length - 1 ? 0 : prev + 1));
+                    } else if (info.offset.x > swipeThreshold) {
+                      setStandardImageIdx(prev => (prev === 0 ? standardImages.length - 1 : prev - 1));
+                    }
+                  }}
+                  className="w-full h-full object-cover"
+                  draggable={false}
+                  referrerPolicy="no-referrer"
+                />
+              </AnimatePresence>
+              
+              <div className="absolute top-8 left-8">
+                <div className="flex gap-2">
+                  {standardImages.map((_, i) => (
+                    <div 
+                      key={i} 
+                      className={`h-1 transition-all duration-500 ${i === standardImageIdx ? 'w-8 bg-black' : 'w-4 bg-black/20'}`}
+                    />
+                  ))}
+                </div>
+              </div>
             </div>
           </div>
         </div>
@@ -328,7 +488,12 @@ const HomePage = ({ setView, onSelectRange, cartCount }: {
                     referrerPolicy="no-referrer"
                   />
                   <div className="absolute bottom-8 left-8 right-8">
-                    <span className="text-[10px] uppercase tracking-widest text-timber mb-2 block font-bold">Starting from ${model.sizes[0].price.toLocaleString()}</span>
+                    <div className="flex flex-col gap-1 mb-2">
+                      <span className="text-[10px] uppercase tracking-widest text-timber font-bold">Starting from ${model.sizes[0].price.toLocaleString()}</span>
+                      <span className="text-[9px] text-[#B8860B] line-through opacity-80">
+                        ${Math.round(model.sizes[0].price * 1.3).toLocaleString()}
+                      </span>
+                    </div>
                     <h3 className="text-3xl serif">{model.name}</h3>
                   </div>
                 </div>
@@ -339,6 +504,28 @@ const HomePage = ({ setView, onSelectRange, cartCount }: {
                   Explore {model.id} <ChevronRight size={12} />
                 </div>
               </motion.div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* FAQ Section */}
+      <section className="py-32 bg-zinc-950">
+        <div className="max-w-7xl mx-auto px-6">
+          <div className="max-w-3xl mb-20">
+            <span className="section-label">Common Enquiries</span>
+            <h2 className="text-5xl serif">Frequently Asked <span className="italic">Questions</span></h2>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            {faqs.map((faq, idx) => (
+              <FAQItem 
+                key={idx} 
+                question={faq.q} 
+                answer={faq.a} 
+                isOpen={activeFaq === idx}
+                onToggle={() => setActiveFaq(activeFaq === idx ? null : idx)}
+              />
             ))}
           </div>
         </div>
@@ -439,6 +626,9 @@ const RangesPage = ({ setView, selectedRange, onConfigureRange }: { setView: (v:
                         <span className="text-lg serif">{size.dimensions}m System</span>
                         <div className="text-right">
                           <span className="text-xl font-light">${size.price.toLocaleString()}</span>
+                          <span className="block text-[11px] text-[#B8860B] line-through opacity-80 mt-0.5">
+                            ${Math.round(size.price * 1.3).toLocaleString()}
+                          </span>
                           {size.permitRequired && (
                             <span className="block text-[9px] uppercase tracking-widest text-zinc-500 mt-1">Permit Required</span>
                           )}
@@ -575,7 +765,21 @@ const UpgradesPage = ({ setView, preSelectedUpgrades, setPreSelectedUpgrades, on
                 <div className="pt-6 lg:pt-8 border-t border-white/5 flex justify-between items-center gap-4">
                   <div className="flex flex-col">
                     <span className="text-zinc-400 text-[10px] uppercase tracking-widest">From</span>
-                    <span className="text-xl lg:text-2xl font-light">${upgrade.price.toLocaleString()}</span>
+                    <span className="text-xl lg:text-2xl font-light">
+                      ${(() => {
+                        if (upgrade.price !== undefined) return upgrade.price.toLocaleString();
+                        if (upgrade.modelPricing) {
+                          const prices: number[] = [];
+                          Object.values(upgrade.modelPricing).forEach(m => {
+                            if (!m.notCompatible && m.sizes) {
+                              m.sizes.forEach(s => prices.push(s.price));
+                            }
+                          });
+                          return prices.length > 0 ? Math.min(...prices).toLocaleString() : '0';
+                        }
+                        return '0';
+                      })()}
+                    </span>
                   </div>
                   <button 
                     onClick={(e) => handleAddToCart(e, upgrade.id)}
@@ -778,6 +982,33 @@ const ProjectsPage = ({ onSelectRange }: { onSelectRange: (r: PergolaRange) => v
 
 const EnquirePage = () => {
   const [submitted, setSubmitted] = useState(false);
+  const [files, setFiles] = useState<File[]>([]);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (e.target.files) {
+      const newFiles = Array.from(e.target.files);
+      setFiles(prev => [...prev, ...newFiles]);
+    }
+  };
+
+  const removeFile = (index: number) => {
+    setFiles(prev => prev.filter((_, i) => i !== index));
+  };
+
+  const handleDragOver = (e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+  };
+
+  const handleDrop = (e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.dataTransfer.files) {
+      const newFiles = Array.from(e.dataTransfer.files);
+      setFiles(prev => [...prev, ...newFiles]);
+    }
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -874,10 +1105,55 @@ const EnquirePage = () => {
 
               <div>
                 <label className="text-[10px] uppercase tracking-widest text-zinc-500 font-bold mb-4 block">Site Photos (Optional)</label>
-                <div className="border-2 border-dashed border-white/10 p-10 text-center cursor-pointer hover:border-white/30 transition-all">
+                <div 
+                  className="border-2 border-dashed border-white/10 p-10 text-center cursor-pointer hover:border-white/30 transition-all relative"
+                  onDragOver={handleDragOver}
+                  onDrop={handleDrop}
+                  onClick={() => fileInputRef.current?.click()}
+                >
+                  <input 
+                    type="file" 
+                    multiple 
+                    accept="image/*" 
+                    className="hidden" 
+                    ref={fileInputRef}
+                    onChange={handleFileChange}
+                  />
                   <Upload size={24} className="mx-auto mb-4 text-zinc-500" />
                   <p className="text-xs text-zinc-500">Click to upload or drag and drop photos of your outdoor space</p>
                 </div>
+
+                {files.length > 0 && (
+                  <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-4 mt-6">
+                    {files.map((file, idx) => (
+                      <div key={idx} className="relative aspect-square group">
+                        <img 
+                          src={URL.createObjectURL(file)} 
+                          alt={`Preview ${idx}`} 
+                          className="w-full h-full object-cover border border-white/10"
+                        />
+                        <button 
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            removeFile(idx);
+                          }}
+                          className="absolute -top-2 -right-2 w-6 h-6 bg-red-500 text-white rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
+                        >
+                          <X size={14} />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div>
+                <label className="text-[10px] uppercase tracking-widest text-zinc-500 font-bold mb-4 block">Project Notes</label>
+                <textarea 
+                  className="input-premium min-h-[120px] py-4 resize-none" 
+                  placeholder="Tell us more about your vision, specific requirements, or any questions you have..."
+                ></textarea>
               </div>
 
               <button type="submit" className="btn-premium w-full">Submit Project Details</button>
@@ -889,23 +1165,36 @@ const EnquirePage = () => {
   );
 };
 
-const ConfiguratorPage = ({ initialRange, initialUpgrades = [], onUpdateUpgrades, shouldScrollToSummary, onScrolledToSummary }: { 
+const ConfiguratorPage = ({ 
+  initialRange, 
+  initialUpgrades = [], 
+  onUpdateUpgrades, 
+  shouldScrollToSummary, 
+  onScrolledToSummary,
+  shouldScrollToIntro,
+  onScrolledToIntro
+}: { 
   initialRange?: PergolaRange | null,
   initialUpgrades?: string[],
   onUpdateUpgrades?: (upgrades: string[]) => void,
   shouldScrollToSummary?: boolean,
-  onScrolledToSummary?: () => void
+  onScrolledToSummary?: () => void,
+  shouldScrollToIntro?: boolean,
+  onScrolledToIntro?: () => void
 }) => {
   const [selectedRange, setSelectedRange] = useState<PergolaRange>(initialRange || 'Amalfi');
   const [selectedSizeIdx, setSelectedSizeIdx] = useState(0);
+  const [selectedColor, setSelectedColor] = useState('White');
   const [selectedUpgrades, setSelectedUpgrades] = useState<string[]>(initialUpgrades);
-  const [isDIY, setIsDIY] = useState(false);
+  const [selectedUpgradeSizes, setSelectedUpgradeSizes] = useState<Record<string, number>>({});
+  const [isDIY, setIsDIY] = useState(true);
   const [isProcessing, setIsProcessing] = useState(false);
   const [depositPaid, setDepositPaid] = useState(false);
 
   useEffect(() => {
     if (initialRange) {
       setSelectedRange(initialRange);
+      setSelectedColor(PERGOLA_MODELS.find(m => m.id === initialRange)?.colors[0] || 'White');
     }
   }, [initialRange]);
 
@@ -914,6 +1203,47 @@ const ConfiguratorPage = ({ initialRange, initialUpgrades = [], onUpdateUpgrades
       onUpdateUpgrades(selectedUpgrades);
     }
   }, [selectedUpgrades, onUpdateUpgrades]);
+
+  const model = PERGOLA_MODELS.find(m => m.id === selectedRange)!;
+  const size = model.sizes[selectedSizeIdx];
+  const pergolaParts = size.dimensions.split('x').map(p => parseFloat(p));
+
+  const upgradesPrice = UPGRADES
+    .filter(u => selectedUpgrades.includes(u.id))
+    .reduce((acc, u) => {
+      if (u.modelPricing && u.modelPricing[selectedRange]) {
+        const pricing = u.modelPricing[selectedRange]!;
+        if (pricing.notCompatible) return acc;
+        
+        // Filter sizes compatible with current pergola dimensions
+        const compatibleSizes = pricing.sizes.filter(s => 
+          pergolaParts.includes(parseFloat(s.dimensions))
+        );
+        
+        if (compatibleSizes.length === 0) return acc;
+
+        const selectedSize = pricing.sizes[selectedUpgradeSizes[u.id] || 0];
+        const isSelectedCompatible = pergolaParts.includes(parseFloat(selectedSize?.dimensions || '0'));
+        
+        if (isSelectedCompatible) {
+          return acc + (selectedSize.price || 0);
+        } else {
+          // If current selection is incompatible, use the first compatible size's price
+          return acc + (compatibleSizes[0].price || 0);
+        }
+      }
+      return acc + (u.price || 0);
+    }, 0);
+
+  const totalPrice = size.price + upgradesPrice;
+  const depositAmount = Math.round(totalPrice * 0.1);
+
+  const freeItems = (selectedRange === 'Amalfi' || selectedRange === 'Monaco') 
+    ? [
+        { id: 'free-heater', name: 'Free Strip Heater', price: 0 },
+        { id: 'free-sensor', name: 'Free Rain Sensor', price: 0 }
+      ] 
+    : [];
 
   useEffect(() => {
     if (shouldScrollToSummary) {
@@ -928,22 +1258,21 @@ const ConfiguratorPage = ({ initialRange, initialUpgrades = [], onUpdateUpgrades
   }, [shouldScrollToSummary, onScrolledToSummary]);
 
   useEffect(() => {
+    if (shouldScrollToIntro) {
+      setTimeout(() => {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        if (onScrolledToIntro) onScrolledToIntro();
+      }, 500);
+    }
+  }, [shouldScrollToIntro, onScrolledToIntro]);
+
+  useEffect(() => {
     // Check for success/cancel from URL
     const params = new URLSearchParams(window.location.search);
     if (params.get('success')) {
       setDepositPaid(true);
     }
   }, []);
-
-  const model = PERGOLA_MODELS.find(m => m.id === selectedRange)!;
-  const size = model.sizes[selectedSizeIdx];
-  
-  const upgradesPrice = UPGRADES
-    .filter(u => selectedUpgrades.includes(u.id))
-    .reduce((acc, u) => acc + u.price, 0);
-
-  const totalPrice = size.price + upgradesPrice - (isDIY ? 1000 : 0);
-  const depositAmount = Math.round(totalPrice * 0.1);
 
   const handleCheckout = async (isDeposit: boolean) => {
     setIsProcessing(true);
@@ -979,7 +1308,7 @@ const ConfiguratorPage = ({ initialRange, initialUpgrades = [], onUpdateUpgrades
 
   return (
     <div className="pt-40 pb-32">
-      <div className="max-w-7xl mx-auto px-6">
+      <div className="max-w-7xl mx-auto px-6" id="configurator-intro">
         <div className="max-w-3xl mb-16">
           <span className="section-label">Interactive Configurator</span>
           <h1 className="heading-display mb-8">Configure <span className="italic">System</span></h1>
@@ -990,6 +1319,15 @@ const ConfiguratorPage = ({ initialRange, initialUpgrades = [], onUpdateUpgrades
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-16">
           <div className="lg:col-span-2 space-y-16">
+            {/* Thinner Flash Sale Banner */}
+            <div className="bg-[#B8860B]/5 border border-[#B8860B]/20 p-4 flex items-center justify-between gap-4">
+              <div className="flex items-center gap-4">
+                <Zap size={16} className="text-[#B8860B] fill-[#B8860B]" />
+                <span className="text-[10px] uppercase tracking-[0.2em] font-bold text-[#B8860B]">Limited Time Offer: 30% Off All Systems</span>
+              </div>
+              <span className="text-[9px] uppercase tracking-widest text-zinc-500 hidden sm:block">Discount applied to all prices</span>
+            </div>
+
             {/* Range Selection */}
             <section>
               <h3 className="text-[11px] uppercase tracking-[0.2em] font-bold mb-6 lg:mb-8 flex items-center gap-4">
@@ -1011,10 +1349,33 @@ const ConfiguratorPage = ({ initialRange, initialUpgrades = [], onUpdateUpgrades
               </div>
             </section>
 
+            {/* Color Selection */}
+            <section>
+              <h3 className="text-[11px] uppercase tracking-[0.2em] font-bold mb-8 flex items-center gap-4">
+                02. Select Finish <div className="h-[1px] flex-grow bg-white/10" />
+              </h3>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                {model.colors.map(color => (
+                  <button 
+                    key={color}
+                    onClick={() => setSelectedColor(color)}
+                    className={`p-6 border flex items-center gap-4 transition-all ${selectedColor === color ? 'bg-white text-black border-white' : 'border-white/10 hover:border-white/30'}`}
+                  >
+                    <div className={`w-6 h-6 rounded-full border border-white/20 ${
+                      color === 'White' ? 'bg-white' : 
+                      color === 'Black' ? 'bg-black' : 
+                      'bg-[#353839]' // Monument
+                    }`} />
+                    <span className="text-sm font-bold uppercase tracking-widest">{color}</span>
+                  </button>
+                ))}
+              </div>
+            </section>
+
             {/* Size Selection */}
             <section>
               <h3 className="text-[11px] uppercase tracking-[0.2em] font-bold mb-8 flex items-center gap-4">
-                02. Select Dimensions <div className="h-[1px] flex-grow bg-white/10" />
+                03. Select Dimensions <div className="h-[1px] flex-grow bg-white/10" />
               </h3>
               <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                 {model.sizes.map((s, idx) => (
@@ -1032,31 +1393,66 @@ const ConfiguratorPage = ({ initialRange, initialUpgrades = [], onUpdateUpgrades
             {/* Upgrades */}
             <section>
               <h3 className="text-[11px] uppercase tracking-[0.2em] font-bold mb-8 flex items-center gap-4">
-                03. Enhance Experience <div className="h-[1px] flex-grow bg-white/10" />
+                04. Enhance Experience <div className="h-[1px] flex-grow bg-white/10" />
               </h3>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {UPGRADES.filter(u => !u.exclusiveTo || u.exclusiveTo.includes(selectedRange)).map(u => (
-                  <button 
-                    key={u.id}
-                    onClick={() => toggleUpgrade(u.id)}
-                    className={`p-6 border flex justify-between items-center transition-all ${selectedUpgrades.includes(u.id) ? 'bg-white text-black border-white' : 'border-white/10 hover:border-white/30'}`}
-                  >
-                    <div className="text-left">
-                      <h4 className="text-sm font-bold">{u.name}</h4>
-                      <p className={`text-[10px] uppercase tracking-widest ${selectedUpgrades.includes(u.id) ? 'text-black/60' : 'text-zinc-500'}`}>
-                        +${u.price.toLocaleString()}
-                      </p>
+              <div className="space-y-4">
+                {UPGRADES.map(u => {
+                  const pricing = u.modelPricing?.[selectedRange];
+                  const isCompatible = !u.modelPricing || (pricing && !pricing.notCompatible);
+                  const isSelected = selectedUpgrades.includes(u.id);
+                  
+                  if (!isCompatible) return null;
+
+                  return (
+                    <div key={u.id} className={`border transition-all ${isSelected ? 'border-white bg-white/5' : 'border-white/10'}`}>
+                      <button 
+                        onClick={() => toggleUpgrade(u.id)}
+                        className={`w-full p-6 flex justify-between items-center ${isSelected ? 'text-white' : 'text-zinc-400'}`}
+                      >
+                        <div className="text-left">
+                          <h4 className="text-sm font-bold">{u.name}</h4>
+                          <p className="text-[10px] uppercase tracking-widest opacity-60">
+                            {u.description}
+                          </p>
+                        </div>
+                        {isSelected ? <Check size={16} /> : <Plus size={16} />}
+                      </button>
+                      
+                      {isSelected && pricing && pricing.sizes.length > 0 && (
+                        <div className="px-6 pb-6 pt-2 border-t border-white/5">
+                          <p className="text-[9px] uppercase tracking-widest text-zinc-500 mb-3">Select Size</p>
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                            {pricing.sizes.map((s, idx) => {
+                              const isSizeCompatible = pergolaParts.includes(parseFloat(s.dimensions));
+                              if (!isSizeCompatible) return null;
+
+                              return (
+                                <button
+                                  key={s.dimensions}
+                                  onClick={() => setSelectedUpgradeSizes(prev => ({ ...prev, [u.id]: idx }))}
+                                  className={`p-3 text-[10px] border transition-all ${
+                                    (selectedUpgradeSizes[u.id] || 0) === idx 
+                                      ? 'bg-white text-black border-white' 
+                                      : 'border-white/10 hover:border-white/30 text-white'
+                                  }`}
+                                >
+                                  {s.dimensions} - ${s.price.toLocaleString()}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
                     </div>
-                    {selectedUpgrades.includes(u.id) ? <Check size={16} /> : <Plus size={16} />}
-                  </button>
-                ))}
+                  );
+                })}
               </div>
             </section>
 
             {/* Installation Choice */}
             <section>
               <h3 className="text-[11px] uppercase tracking-[0.2em] font-bold mb-8 flex items-center gap-4">
-                04. Installation Choice <div className="h-[1px] flex-grow bg-white/10" />
+                05. Installation Choice <div className="h-[1px] flex-grow bg-white/10" />
               </h3>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <button 
@@ -1064,11 +1460,11 @@ const ConfiguratorPage = ({ initialRange, initialUpgrades = [], onUpdateUpgrades
                   className={`p-8 border text-left transition-all ${!isDIY ? 'bg-white text-black border-white' : 'border-white/10 hover:border-white/30'}`}
                 >
                   <div className="flex justify-between items-center mb-2">
-                    <h4 className="text-xl serif">Professional Installation</h4>
+                    <h4 className="text-xl serif">Enquire for Installation</h4>
                     {!isDIY && <Check size={16} />}
                   </div>
                   <p className={`text-[10px] uppercase tracking-widest ${!isDIY ? 'text-black/60' : 'text-zinc-500'}`}>
-                    Included in Base Price
+                    Subject to Quote
                   </p>
                 </button>
                 <button 
@@ -1079,9 +1475,6 @@ const ConfiguratorPage = ({ initialRange, initialUpgrades = [], onUpdateUpgrades
                     <h4 className="text-xl serif">DIY Supply Only</h4>
                     {isDIY && <Check size={16} />}
                   </div>
-                  <p className={`text-[10px] uppercase tracking-widest ${isDIY ? 'text-black/60' : 'text-zinc-500'}`}>
-                    Save $1,000
-                  </p>
                 </button>
               </div>
             </section>
@@ -1097,25 +1490,72 @@ const ConfiguratorPage = ({ initialRange, initialUpgrades = [], onUpdateUpgrades
                   <span className="text-zinc-500">{model.name} ({size.dimensions}m)</span>
                   <span>${size.price.toLocaleString()}</span>
                 </div>
+                <div className="flex justify-between text-sm">
+                  <span className="text-zinc-500">Finish: {selectedColor}</span>
+                  <span>Included</span>
+                </div>
                 {selectedUpgrades.map(uid => {
                   const u = UPGRADES.find(up => up.id === uid)!;
+                  let price = u.price || 0;
+                  let label = u.name;
+
+                  if (u.modelPricing && u.modelPricing[selectedRange]) {
+                    const pricing = u.modelPricing[selectedRange]!;
+                    if (pricing.notCompatible) {
+                      price = 0;
+                      label = `${u.name} (not applicable)`;
+                    } else {
+                      const sizeIdx = selectedUpgradeSizes[u.id] || 0;
+                      let s = pricing.sizes[sizeIdx];
+                      const isSizeCompatible = pergolaParts.includes(parseFloat(s?.dimensions || '0'));
+                      
+                      if (!isSizeCompatible) {
+                        const compatibleSizes = pricing.sizes.filter(cs => pergolaParts.includes(parseFloat(cs.dimensions)));
+                        s = compatibleSizes[0];
+                      }
+                      
+                      price = s?.price || 0;
+                      label = `${u.name} (${s?.dimensions || ''})`;
+                    }
+                  }
+
                   return (
                     <div key={uid} className="flex justify-between text-sm">
-                      <span className="text-zinc-500">{u.name}</span>
-                      <span>${u.price.toLocaleString()}</span>
+                      <span className="text-zinc-500">{label}</span>
+                      <span>${price.toLocaleString()}</span>
                     </div>
                   );
                 })}
-                {isDIY && (
-                  <div className="flex justify-between text-sm text-timber font-bold">
-                    <span>DIY Discount</span>
-                    <span>-$1,000</span>
+                {freeItems.map(item => (
+                  <div key={item.id} className="flex justify-between text-sm text-[#B8860B] font-bold">
+                    <span>{item.name}</span>
+                    <span>FREE</span>
+                  </div>
+                ))}
+                {!isDIY ? (
+                  <div className="flex justify-between text-sm">
+                    <span className="text-zinc-500">Installation</span>
+                    <span className="text-[10px] uppercase tracking-widest">Enquire for Quote</span>
+                  </div>
+                ) : (
+                  <div className="flex justify-between text-sm">
+                    <span className="text-zinc-500">DIY Supply Only</span>
+                    <span className="text-[10px] uppercase tracking-widest">Self-Install</span>
                   </div>
                 )}
+                <div className="flex justify-between text-sm text-zinc-500">
+                  <span>Delivery (Victoria Wide)</span>
+                  <span>FREE</span>
+                </div>
               </div>
 
               <div className="flex justify-between items-end mb-12">
-                <span className="text-[10px] uppercase tracking-widest text-zinc-500 font-bold mb-1">Total Estimated</span>
+                <div>
+                  <span className="text-[10px] uppercase tracking-widest text-zinc-500 font-bold mb-1 block">Total Estimated</span>
+                  <span className="text-[11px] text-[#B8860B] line-through opacity-80">
+                    ${Math.round((size.price + upgradesPrice) * 1.3).toLocaleString()}
+                  </span>
+                </div>
                 <span className="text-4xl font-light">${totalPrice.toLocaleString()}</span>
               </div>
 
@@ -1138,9 +1578,10 @@ const ConfiguratorPage = ({ initialRange, initialUpgrades = [], onUpdateUpgrades
                   <div className="text-[8px] border border-white/20 px-2 py-1 rounded">VISA</div>
                   <div className="text-[8px] border border-white/20 px-2 py-1 rounded">MASTERCARD</div>
                   <div className="text-[8px] border border-white/20 px-2 py-1 rounded">APPLE PAY</div>
+                  <div className="text-[8px] border border-white/20 px-2 py-1 rounded font-bold">AFTERPAY</div>
                 </div>
                 <p className="text-[10px] text-zinc-500 text-center leading-relaxed">
-                  Secure checkout powered by Stripe. Apple Pay and all major cards accepted.
+                  Secure checkout powered by Stripe. Afterpay, Apple Pay and all major cards accepted.
                 </p>
               </div>
             </div>
@@ -1197,12 +1638,12 @@ const ContactPage = () => (
           <h3 className="text-3xl serif mb-8">Business Hours</h3>
           <div className="space-y-6">
             <div className="flex justify-between py-4 border-b border-white/5">
-              <span className="text-zinc-500">Monday – Friday</span>
-              <span>8:00am – 6:00pm</span>
+              <span className="text-zinc-500">Monday to Friday</span>
+              <span>8:00am to 6:00pm</span>
             </div>
             <div className="flex justify-between py-4 border-b border-white/5">
               <span className="text-zinc-500">Saturday</span>
-              <span>9:00am – 4:00pm</span>
+              <span>9:00am to 4:00pm</span>
             </div>
             <div className="flex justify-between py-4 border-b border-white/5">
               <span className="text-zinc-500">Sunday</span>
@@ -1219,6 +1660,99 @@ const ContactPage = () => (
     </div>
   </div>
 );
+
+const WarrantyPage = () => {
+  return (
+    <div className="pt-40 pb-32">
+      <div className="max-w-4xl mx-auto px-6">
+        <span className="section-label">Quality Assurance</span>
+        <h1 className="text-4xl md:text-7xl serif mb-12">Product Warranty <span className="italic">Statement</span></h1>
+        
+        <div className="prose prose-invert max-w-none space-y-12 text-zinc-400">
+          <section>
+            <p className="text-lg leading-relaxed">
+              Our company manufactures louvered pergolas, zip roller blinds, aluminum shutters, and glass doors. 
+              All products meet or exceed national standards and comply with ISO9001:2015 quality management system requirements. 
+              To ensure product quality, clarify the responsibilities of both parties, and guarantee safe use, we provide the following warranty services:
+            </p>
+          </section>
+
+          <section>
+            <h2 className="text-2xl text-white serif mb-6">1. Warranty Period</h2>
+            <p className="mb-6 italic">(Subject to normal use, excluding human damage and force majeure)</p>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {[
+                { label: "Frame structure stability", value: "10 years" },
+                { label: "Powder-coated aluminum profiles", value: "7 years" },
+                { label: "Roller blind motor", value: "3 years" },
+                { label: "Roller blind fabric", value: "1 year" },
+                { label: "Louvered pergola motor", value: "4 years" },
+                { label: "24V power supply / control board / transformer / remote / LED strip", value: "1 year" },
+                { label: "Tempered glass (spontaneous breakage)", value: "2 years" },
+                { label: "Pulleys / anti-sway wheels / dampers / locks", value: "1 year" },
+                { label: "Handles / hinges / sealing strips", value: "5 years" }
+              ].map((item, i) => (
+                <div key={i} className="flex justify-between p-4 bg-zinc-900/50 border border-white/5">
+                  <span className="text-sm">{item.label}</span>
+                  <span className="text-white font-bold text-sm">{item.value}</span>
+                </div>
+              ))}
+            </div>
+          </section>
+
+          <section className="space-y-8">
+            <h2 className="text-2xl text-white serif mb-6">2. Warranty Scope / Conditions</h2>
+            
+            <div>
+              <h3 className="text-white font-bold mb-2">1) Structural defects (10 years):</h3>
+              <p>During the warranty period, under standard installation and normal use, and excluding natural or force majeure events, if the product fails due to structural design defects, our technical team will assist in resolving the issue. All necessary profiles and components will be provided free of charge.</p>
+            </div>
+
+            <div>
+              <h3 className="text-white font-bold mb-2">2) Surface coating (7 years):</h3>
+              <p>During the warranty period, excluding human damage or corrosive contamination, if the powder coating shows peeling, discoloration, or similar defects, our technical team will assist in mitigating any negative effects. All required profiles, paint, and consumables will be provided free of charge.</p>
+            </div>
+
+            <div>
+              <h3 className="text-white font-bold mb-2">3) Motors (3 to 4 years):</h3>
+              <p>During normal use, excluding misuse or natural causes, if any roller blind or louvered pergola motor malfunctions and cannot be repaired on site, the original motor must be returned to the company, and we will provide a new replacement motor free of charge.</p>
+            </div>
+
+            <div>
+              <h3 className="text-white font-bold mb-2">4) Electronics and LED strips (1 year):</h3>
+              <p>During normal use, excluding misuse or natural causes, if the 24V power supply, control board, transformer, remote, or LED strip malfunctions and cannot be repaired on site, we will provide replacement materials free of charge.</p>
+            </div>
+
+            <div>
+              <h3 className="text-white font-bold mb-2">5) Beyond warranty:</h3>
+              <p>For issues beyond the above periods or conditions, we offer lifetime paid maintenance services.</p>
+            </div>
+          </section>
+
+          <section>
+            <h2 className="text-2xl text-white serif mb-6">3. Exclusions (No Warranty)</h2>
+            <p className="mb-4">Warranty does not cover:</p>
+            <ul className="list-disc pl-6 space-y-2">
+              <li>Installation not following design drawings or unauthorized changes in installation/fixing methods.</li>
+              <li>Damage caused by incorrect operation during installation.</li>
+              <li>Use in highly corrosive environments.</li>
+              <li>Poor maintenance by the purchaser.</li>
+              <li>Cosmetic defects that do not affect function.</li>
+              <li>Damage caused by accidents such as fire, snow, or earthquakes.</li>
+            </ul>
+          </section>
+
+          <section className="pt-12 border-t border-white/10">
+            <p className="text-sm">
+              <strong>Notes:</strong> This warranty is valid only with the company seal or inspection department stamp. Altered or photocopied versions are invalid. Any warranty claims should be reported in writing within three working days.
+            </p>
+            <p className="mt-8 text-xs uppercase tracking-widest">Foshan Uogele Decoration Material Technology Co.,Ltd.</p>
+          </section>
+        </div>
+      </div>
+    </div>
+  );
+};
 
 const PrivacyPage = () => (
   <div className="pt-40 pb-32">
@@ -1291,6 +1825,7 @@ export default function App() {
   const [preSelectedUpgrades, setPreSelectedUpgrades] = useState<string[]>([]);
   const [hasVisitedConfigurator, setHasVisitedConfigurator] = useState(false);
   const [shouldScrollToSummary, setShouldScrollToSummary] = useState(false);
+  const [shouldScrollToIntro, setShouldScrollToIntro] = useState(false);
 
   useEffect(() => {
     if (view === 'configurator') {
@@ -1319,7 +1854,7 @@ export default function App() {
         summary.scrollIntoView({ behavior: 'smooth', block: 'center' });
       }
     } else {
-      setShouldScrollToSummary(true);
+      setShouldScrollToIntro(true);
       setView('configurator');
     }
   };
@@ -1361,11 +1896,14 @@ export default function App() {
                 onUpdateUpgrades={(upgrades) => setPreSelectedUpgrades(upgrades)}
                 shouldScrollToSummary={shouldScrollToSummary}
                 onScrolledToSummary={() => setShouldScrollToSummary(false)}
+                shouldScrollToIntro={shouldScrollToIntro}
+                onScrolledToIntro={() => setShouldScrollToIntro(false)}
               />
             )}
             {view === 'contact' && <ContactPage />}
             {view === 'privacy' && <PrivacyPage />}
             {view === 'terms' && <TermsPage />}
+            {view === 'warranty' && <WarrantyPage />}
           </motion.div>
         </AnimatePresence>
       </main>
