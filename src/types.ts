@@ -39,4 +39,4 @@ export interface Upgrade {
   exclusiveTo?: PergolaRange[];
 }
 
-export type ViewState = 'home' | 'ranges' | 'upgrades' | 'process' | 'projects' | 'enquire' | 'contact' | 'configurator' | 'privacy' | 'terms' | 'warranty';
+export type ViewState = 'home' | 'ranges' | 'upgrades' | 'process' | 'projects' | 'enquire' | 'contact' | 'configurator' | 'privacy' | 'terms' | 'warranty' | 'cart' | 'selection';
