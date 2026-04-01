@@ -2276,6 +2276,7 @@ const CartPage = ({
   upgradeQuantities,
   upgradeSizes,
   setView, 
+  forceComplete = false,
   onConfigurePergola,
   onRemoveUpgrade,
   onUpdateQuantity,
@@ -2285,6 +2286,7 @@ const CartPage = ({
   upgradeQuantities: Record<string, number>,
   upgradeSizes: Record<string, number>,
   setView: (v: ViewState) => void,
+  forceComplete?: boolean,
   onConfigurePergola: () => void,
   onRemoveUpgrade: (id: string) => void,
   onUpdateQuantity: (id: string, delta: number) => void,
@@ -2311,10 +2313,16 @@ const CartPage = ({
     return acc + (price * quantity);
   }, 0);
   const [isProcessing, setIsProcessing] = useState(false);
-  const [orderComplete, setOrderComplete] = useState(false);
+  const [orderComplete, setOrderComplete] = useState(forceComplete);
   const [paymentMethod, setPaymentMethod] = useState<'card' | 'apple-pay' | 'bank-transfer' | 'afterpay'>('card');
 
-  const handleCheckout = () => {
+  useEffect(() => {
+    if (forceComplete) {
+      setOrderComplete(true);
+    }
+  }, [forceComplete]);
+
+  const handleCheckout = async () => {
     if (subtotal === 0) {
       const itemsList = selectedUpgrades.map(u => {
         const qty = upgradeQuantities[u.id] || 1;
@@ -2333,11 +2341,44 @@ const CartPage = ({
       onEnquire(notes);
       return;
     }
+
+    if (paymentMethod !== 'card' && paymentMethod !== 'apple-pay') {
+      // Mock for other payment methods for now
+      setIsProcessing(true);
+      setTimeout(() => {
+        setIsProcessing(false);
+        setOrderComplete(true);
+      }, 2000);
+      return;
+    }
+
     setIsProcessing(true);
-    setTimeout(() => {
+    try {
+      const response = await fetch('/api/create-checkout-session', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          modelId: 'Upgrades',
+          size: 'Custom',
+          price: subtotal,
+          isDeposit: false,
+        }),
+      });
+
+      const session = await response.json();
+      if (session.url) {
+        window.location.href = session.url;
+      } else {
+        throw new Error(session.error || 'Failed to create checkout session');
+      }
+    } catch (error) {
+      console.error('Checkout error:', error);
+      alert('Failed to initiate checkout. Please try again.');
+    } finally {
       setIsProcessing(false);
-      setOrderComplete(true);
-    }, 2000);
+    }
   };
 
   if (orderComplete) {
@@ -2610,6 +2651,18 @@ const AcquireSelectionPage = ({ setView }: { setView: (v: ViewState) => void }) 
 
 export default function App() {
   const [view, setView] = useState<ViewState>('home');
+  const [stripeSuccess, setStripeSuccess] = useState(false);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('success') === 'true') {
+      setStripeSuccess(true);
+      setView('cart');
+      // Clean up URL
+      window.history.replaceState({}, '', window.location.pathname);
+    }
+  }, []);
+
   const [selectedRange, setSelectedRange] = useState<PergolaRange | null>(null);
   const [configuratorRange, setConfiguratorRange] = useState<PergolaRange | null>(null);
   const [configuratorSizeIdx, setConfiguratorSizeIdx] = useState<number>(0);
@@ -2720,6 +2773,7 @@ export default function App() {
                 upgradeQuantities={upgradeQuantities}
                 upgradeSizes={upgradeSizes}
                 setView={setView}
+                forceComplete={stripeSuccess}
                 onConfigurePergola={() => setView('configurator')}
                 onRemoveUpgrade={(id) => {
                   setPreSelectedUpgrades(prev => prev.filter(u => u !== id));

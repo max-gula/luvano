@@ -85,7 +85,12 @@ export const Chatbot: React.FC<ChatbotProps> = ({ setView }) => {
   }, [messages]);
 
   useEffect(() => {
-    const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY || '' });
+    const apiKey = process.env.GEMINI_API_KEY;
+    if (!apiKey) {
+      console.error("GEMINI_API_KEY is missing. Please add it in the Settings menu.");
+      return;
+    }
+    const ai = new GoogleGenAI({ apiKey });
     chatInstance.current = ai.chats.create({
       model: "gemini-3-flash-preview",
       config: {
@@ -107,7 +112,10 @@ export const Chatbot: React.FC<ChatbotProps> = ({ setView }) => {
 
     try {
       if (!chatInstance.current) {
-        throw new Error("Chat instance not initialized");
+        if (!process.env.GEMINI_API_KEY) {
+          throw new Error("The chatbot is not configured. Please add your API key in the Settings menu.");
+        }
+        throw new Error("Chat assistant is initializing. Please try again in a moment.");
       }
 
       const stream = await chatInstance.current.sendMessageStream({
@@ -143,7 +151,8 @@ export const Chatbot: React.FC<ChatbotProps> = ({ setView }) => {
       }
     } catch (error) {
       console.error("Chat Error:", error);
-      setMessages(prev => [...prev, { role: 'model', text: "I'm sorry, I encountered an error. Please try again later." }]);
+      const errorMessage = error instanceof Error ? error.message : "I'm sorry, I encountered an error. Please try again later.";
+      setMessages(prev => [...prev, { role: 'model', text: errorMessage }]);
     } finally {
       setIsLoading(false);
     }
