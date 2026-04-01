@@ -4,8 +4,9 @@ import {
   Menu, X, ChevronRight, ChevronLeft, ArrowRight, Phone, Mail, MapPin, 
   Check, Info, Camera, Upload, Settings, Zap, Shield, Star,
   ArrowUpRight, Plus, Minus, Instagram, ShoppingCart, Layout,
-  Sun, Wind, Tornado, ShieldCheck, Truck
+  Sun, Wind, Tornado, ShieldCheck, Truck, CreditCard, Smartphone, Building, Clock
 } from 'lucide-react';
+import { Chatbot } from './components/Chatbot';
 import { PERGOLA_MODELS, UPGRADES, BUDGET_BRACKETS } from './constants';
 import { ViewState, PergolaRange, PergolaModel, Upgrade } from './types';
 
@@ -676,16 +677,47 @@ const RangesPage = ({ setView, selectedRange, onConfigureRange }: { setView: (v:
   );
 };
 
-const UpgradesPage = ({ setView, preSelectedUpgrades, setPreSelectedUpgrades, upgradeQuantities, setUpgradeQuantities, onAutoSelectRange }: { 
+const UpgradesPage = ({ setView, preSelectedUpgrades, setPreSelectedUpgrades, upgradeQuantities, setUpgradeQuantities, upgradeSizes, setUpgradeSizes, onAutoSelectRange }: { 
   setView: (v: ViewState) => void, 
   preSelectedUpgrades: string[],
   setPreSelectedUpgrades: React.Dispatch<React.SetStateAction<string[]>>,
   upgradeQuantities: Record<string, number>,
   setUpgradeQuantities: React.Dispatch<React.SetStateAction<Record<string, number>>>,
+  upgradeSizes: Record<string, number>,
+  setUpgradeSizes: React.Dispatch<React.SetStateAction<Record<string, number>>>,
   onAutoSelectRange?: (range: PergolaRange) => void
 }) => {
   const [animatingItems, setAnimatingItems] = useState<{id: string, x: number, y: number}[]>([]);
   const [lastAdded, setLastAdded] = useState<string | null>(null);
+  const [localSelectedSizes, setLocalSelectedSizes] = useState<Record<string, string>>(() => {
+    const initial: Record<string, string> = {};
+    UPGRADES.forEach(u => {
+      if (u.modelPricing) {
+        // Try to find 3m x 2.5m
+        let found = '';
+        Object.values(u.modelPricing).forEach(m => {
+          if (!m.notCompatible && m.sizes) {
+            const s = m.sizes.find(sz => sz.dimensions === '3m x 2.5m');
+            if (s) found = s.dimensions;
+          }
+        });
+        
+        if (!found) {
+          // Fallback to first available size across all models
+          Object.values(u.modelPricing).forEach(m => {
+            if (!m.notCompatible && m.sizes && m.sizes.length > 0 && !found) {
+              found = m.sizes[0].dimensions;
+            }
+          });
+        }
+        
+        if (found) {
+          initial[u.id] = found;
+        }
+      }
+    });
+    return initial;
+  });
 
   useEffect(() => {
     if (lastAdded) {
@@ -716,6 +748,36 @@ const UpgradesPage = ({ setView, preSelectedUpgrades, setPreSelectedUpgrades, up
         ...prev,
         [upgradeId]: (prev[upgradeId] || 0) + 1
       }));
+      
+      // Set the size if it was selected
+      if (localSelectedSizes[upgradeId] !== undefined) {
+        const upgrade = UPGRADES.find(u => u.id === upgradeId);
+        if (upgrade?.modelPricing) {
+          // Find the index of the selected dimensions in any compatible model
+          let foundIndex = 0;
+          Object.values(upgrade.modelPricing).forEach(m => {
+            if (!m.notCompatible && m.sizes) {
+              const idx = m.sizes.findIndex(s => s.dimensions === localSelectedSizes[upgradeId]);
+              if (idx !== -1) foundIndex = idx;
+            }
+          });
+          
+          setUpgradeSizes(prev => ({
+            ...prev,
+            [upgradeId]: foundIndex
+          }));
+        }
+      } else {
+        // Default to first size if not selected but available
+        const upgrade = UPGRADES.find(u => u.id === upgradeId);
+        if (upgrade?.modelPricing) {
+          setUpgradeSizes(prev => ({
+            ...prev,
+            [upgradeId]: 0
+          }));
+        }
+      }
+
       setLastAdded(upgradeId);
 
       // Auto-select Monaco for glass doors
@@ -834,6 +896,44 @@ const UpgradesPage = ({ setView, preSelectedUpgrades, setPreSelectedUpgrades, up
                 </div>
                 <h3 className="text-xl lg:text-2xl serif mb-2 lg:mb-4">{upgrade.name}</h3>
                 <p className="text-zinc-500 text-xs lg:text-sm mb-6 lg:mb-8 flex-grow hidden sm:block">{upgrade.description}</p>
+                
+                {/* Size Selection for Upgrades */}
+                {upgrade.modelPricing && (
+                  <div className="mb-6">
+                    <p className="text-[9px] uppercase tracking-widest text-zinc-500 mb-3">Select Size</p>
+                    <div className="flex flex-wrap gap-2">
+                      {(() => {
+                        // Get all unique sizes across compatible models
+                        const allSizes: { dimensions: string, price: number, index: number }[] = [];
+                        Object.values(upgrade.modelPricing).forEach(m => {
+                          if (!m.notCompatible && m.sizes) {
+                            m.sizes.forEach((s, idx) => {
+                              if (!allSizes.find(as => as.dimensions === s.dimensions)) {
+                                allSizes.push({ ...s, index: idx });
+                              }
+                            });
+                          }
+                        });
+                        
+                        return allSizes.map((s) => (
+                          <button
+                            key={s.dimensions}
+                            onClick={() => setLocalSelectedSizes(prev => ({ ...prev, [upgrade.id]: s.dimensions }))}
+                            className={`px-3 py-1.5 text-[9px] border transition-all ${
+                              localSelectedSizes[upgrade.id] === s.dimensions || 
+                              (!localSelectedSizes[upgrade.id] && (upgradeSizes[upgrade.id] ?? 0) === s.index)
+                                ? 'bg-white text-black border-white' 
+                                : 'border-white/10 hover:border-white/30 text-white'
+                            }`}
+                          >
+                            {s.dimensions}
+                          </button>
+                        ));
+                      })()}
+                    </div>
+                  </div>
+                )}
+
                 <div className="pt-6 lg:pt-8 border-t border-white/5 flex justify-between items-center gap-4">
                   <div className="flex flex-col">
                     <span className="text-zinc-400 text-[10px] uppercase tracking-widest">From</span>
@@ -841,6 +941,24 @@ const UpgradesPage = ({ setView, preSelectedUpgrades, setPreSelectedUpgrades, up
                       ${(() => {
                         if (upgrade.price !== undefined) return upgrade.price.toLocaleString();
                         if (upgrade.modelPricing) {
+                          const selectedDims = localSelectedSizes[upgrade.id];
+                          const selectedIdx = upgradeSizes[upgrade.id] ?? 0;
+                          
+                          // Find price for selected dimensions or index
+                          let price: number | null = null;
+                          Object.values(upgrade.modelPricing).forEach(m => {
+                            if (!m.notCompatible && m.sizes) {
+                              if (selectedDims) {
+                                const s = m.sizes.find(sz => sz.dimensions === selectedDims);
+                                if (s) price = s.price;
+                              } else if (m.sizes[selectedIdx]) {
+                                price = m.sizes[selectedIdx].price;
+                              }
+                            }
+                          });
+
+                          if (price !== null) return (price as number).toLocaleString();
+
                           const prices: number[] = [];
                           Object.values(upgrade.modelPricing).forEach(m => {
                             if (!m.notCompatible && m.sizes) {
@@ -1257,8 +1375,10 @@ const ConfiguratorPage = ({
   initialSizeIdx = 0,
   initialUpgrades = [], 
   initialQuantities = {},
+  initialSizes = {},
   onUpdateUpgrades, 
   onUpdateQuantities,
+  onUpdateSizes,
   shouldScrollToSummary, 
   onScrolledToSummary,
   shouldScrollToIntro,
@@ -1268,8 +1388,10 @@ const ConfiguratorPage = ({
   initialSizeIdx?: number,
   initialUpgrades?: string[],
   initialQuantities?: Record<string, number>,
+  initialSizes?: Record<string, number>,
   onUpdateUpgrades?: (upgrades: string[]) => void,
   onUpdateQuantities?: (quantities: Record<string, number>) => void,
+  onUpdateSizes?: (sizes: Record<string, number>) => void,
   shouldScrollToSummary?: boolean,
   onScrolledToSummary?: () => void,
   shouldScrollToIntro?: boolean,
@@ -1278,8 +1400,9 @@ const ConfiguratorPage = ({
   const [selectedRange, setSelectedRange] = useState<PergolaRange>(initialRange || 'Amalfi');
   const [selectedSizeIdx, setSelectedSizeIdx] = useState(initialSizeIdx);
   const [selectedColor, setSelectedColor] = useState('White');
+  const [selectedMountingType, setSelectedMountingType] = useState<'Free Standing' | 'Wall Mounted'>('Free Standing');
   const [selectedUpgrades, setSelectedUpgrades] = useState<string[]>(initialUpgrades);
-  const [selectedUpgradeSizes, setSelectedUpgradeSizes] = useState<Record<string, number>>({});
+  const [selectedUpgradeSizes, setSelectedUpgradeSizes] = useState<Record<string, number>>(initialSizes);
   const [selectedUpgradeQuantities, setSelectedUpgradeQuantities] = useState<Record<string, number>>(
     Object.keys(initialQuantities).length > 0 ? initialQuantities : initialUpgrades.reduce((acc, id) => ({ ...acc, [id]: 1 }), {})
   );
@@ -1288,6 +1411,8 @@ const ConfiguratorPage = ({
   const [isProcessing, setIsProcessing] = useState(false);
   const [depositPaid, setDepositPaid] = useState(false);
   const [isFullPayment, setIsFullPayment] = useState(false);
+  const [paymentMethod, setPaymentMethod] = useState<'card' | 'apple-pay' | 'bank-transfer' | 'afterpay'>('card');
+  const [paymentType, setPaymentType] = useState<'deposit' | 'full'>('deposit');
 
   useEffect(() => {
     if (initialRange) {
@@ -1309,9 +1434,45 @@ const ConfiguratorPage = ({
     }
   }, [selectedUpgradeQuantities, onUpdateQuantities]);
 
+  useEffect(() => {
+    if (onUpdateSizes) {
+      onUpdateSizes(selectedUpgradeSizes);
+    }
+  }, [selectedUpgradeSizes, onUpdateSizes]);
+
   const model = PERGOLA_MODELS.find(m => m.id === selectedRange)!;
   const size = model.sizes[selectedSizeIdx];
   const pergolaParts = size.dimensions.split('x').map(p => parseFloat(p));
+
+  // Ensure upgrade sizes are compatible with current pergola dimensions
+  useEffect(() => {
+    const newSizes = { ...selectedUpgradeSizes };
+    let changed = false;
+
+    selectedUpgrades.forEach(uid => {
+      const u = UPGRADES.find(up => up.id === uid);
+      if (u?.modelPricing && u.modelPricing[selectedRange]) {
+        const pricing = u.modelPricing[selectedRange]!;
+        if (!pricing.notCompatible) {
+          const currentSizeIdx = selectedUpgradeSizes[uid] || 0;
+          const currentSize = pricing.sizes[currentSizeIdx];
+          const isCompatible = pergolaParts.includes(parseFloat(currentSize?.dimensions || '0'));
+
+          if (!isCompatible) {
+            const firstCompatibleIdx = pricing.sizes.findIndex(s => pergolaParts.includes(parseFloat(s.dimensions)));
+            if (firstCompatibleIdx !== -1) {
+              newSizes[uid] = firstCompatibleIdx;
+              changed = true;
+            }
+          }
+        }
+      }
+    });
+
+    if (changed) {
+      setSelectedUpgradeSizes(newSizes);
+    }
+  }, [selectedRange, selectedSizeIdx, selectedUpgrades, selectedUpgradeSizes, pergolaParts]);
 
   const upgradesPrice = UPGRADES
     .filter(u => selectedUpgrades.includes(u.id))
@@ -1436,11 +1597,21 @@ const ConfiguratorPage = ({
           <p className="text-zinc-400 text-lg leading-relaxed mb-12">
             {isFullPayment ? (
               <>
-                Your order for the {selectedRange} system has been received. You will receive a confirmation email with your order details and delivery information shortly.
+                Your order for the {selectedRange} system has been received via {
+                  paymentMethod === 'card' ? 'Card Payment' : 
+                  paymentMethod === 'apple-pay' ? 'Apple Pay' : 
+                  paymentMethod === 'bank-transfer' ? 'Bank Transfer' : 
+                  'Afterpay'
+                }. You will receive a confirmation email with your order details and delivery information shortly.
               </>
             ) : (
               <>
-                Your ${depositAmount.toLocaleString()} site booking deposit has been received. This secures your priority site consultation. One of our architectural consultants will contact you shortly to schedule the visit.
+                Your ${depositAmount.toLocaleString()} site booking deposit has been received via {
+                  paymentMethod === 'card' ? 'Card Payment' : 
+                  paymentMethod === 'apple-pay' ? 'Apple Pay' : 
+                  paymentMethod === 'bank-transfer' ? 'Bank Transfer' : 
+                  'Afterpay'
+                }. This secures your priority site consultation. One of our architectural consultants will contact you shortly to schedule the visit.
               </>
             )}
           </p>
@@ -1534,10 +1705,29 @@ const ConfiguratorPage = ({
               </div>
             </section>
 
+            {/* Mounting Type Selection */}
+            <section>
+              <h3 className="text-[11px] uppercase tracking-[0.2em] font-bold mb-8 flex items-center gap-4">
+                04. Mounting Type <div className="h-[1px] flex-grow bg-white/10" />
+              </h3>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {(['Free Standing', 'Wall Mounted'] as const).map(type => (
+                  <button 
+                    key={type}
+                    onClick={() => setSelectedMountingType(type)}
+                    className={`p-6 border flex items-center justify-between transition-all ${selectedMountingType === type ? 'bg-white text-black border-white' : 'border-white/10 hover:border-white/30'}`}
+                  >
+                    <span className="text-sm font-bold uppercase tracking-widest">{type}</span>
+                    {selectedMountingType === type && <Check size={16} />}
+                  </button>
+                ))}
+              </div>
+            </section>
+
             {/* Upgrades */}
             <section>
               <h3 className="text-[11px] uppercase tracking-[0.2em] font-bold mb-8 flex items-center gap-4">
-                04. Enhance Experience <div className="h-[1px] flex-grow bg-white/10" />
+                05. Enhance Experience <div className="h-[1px] flex-grow bg-white/10" />
               </h3>
               <div className="space-y-4">
                 {UPGRADES.map(u => {
@@ -1634,7 +1824,7 @@ const ConfiguratorPage = ({
             {/* Installation Choice */}
             <section>
               <h3 className="text-[11px] uppercase tracking-[0.2em] font-bold mb-8 flex items-center gap-4">
-                05. Installation Choice <div className="h-[1px] flex-grow bg-white/10" />
+                06. Installation Choice <div className="h-[1px] flex-grow bg-white/10" />
               </h3>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <button 
@@ -1674,6 +1864,10 @@ const ConfiguratorPage = ({
                 </div>
                 <div className="flex justify-between text-sm">
                   <span className="text-zinc-500">Finish: {selectedColor}</span>
+                  <span>Included</span>
+                </div>
+                <div className="flex justify-between text-sm">
+                  <span className="text-zinc-500">Mounting: {selectedMountingType}</span>
                   <span>Included</span>
                 </div>
                 {selectedUpgrades.map(uid => {
@@ -1767,41 +1961,82 @@ const ConfiguratorPage = ({
                 <span className="text-4xl font-light">${totalPrice.toLocaleString()}</span>
               </div>
 
-              <div className="space-y-4">
-                {!isDIY ? (
-                  <>
-                    <button 
-                      onClick={() => handleCheckout(true)}
-                      disabled={isProcessing}
-                      className="btn-premium w-full flex items-center justify-center gap-2"
-                    >
-                      {isProcessing ? 'Processing...' : `Secure Installation ($${depositAmount.toLocaleString()} Deposit)`}
-                    </button>
-                    <button 
-                      onClick={() => handleCheckout(false)}
-                      disabled={isProcessing}
-                      className="btn-outline w-full flex items-center justify-center gap-2"
-                    >
-                      {isProcessing ? 'Processing...' : 'Pay Full Amount'}
-                    </button>
-                  </>
-                ) : (
+              <div className="mb-10">
+                <p className="text-[10px] uppercase tracking-widest text-zinc-500 mb-4 font-bold">Select Payment Method</p>
+                <div className="grid grid-cols-4 gap-2">
                   <button 
-                    onClick={() => handleCheckout(false)}
-                    disabled={isProcessing}
-                    className="btn-premium w-full flex items-center justify-center gap-2"
+                    onClick={() => setPaymentMethod('card')}
+                    className={`py-3 border flex flex-col items-center justify-center gap-1 transition-all ${paymentMethod === 'card' ? 'bg-white text-black border-white' : 'border-white/10 hover:border-white/30 text-zinc-400'}`}
                   >
-                    {isProcessing ? 'Processing...' : 'Complete Order (Full Payment)'}
+                    <CreditCard size={14} />
+                    <span className="text-[8px] font-bold uppercase tracking-tighter">Card</span>
                   </button>
-                )}
+                  <button 
+                    onClick={() => setPaymentMethod('apple-pay')}
+                    className={`py-3 border flex flex-col items-center justify-center gap-1 transition-all ${paymentMethod === 'apple-pay' ? 'bg-white text-black border-white' : 'border-white/10 hover:border-white/30 text-zinc-400'}`}
+                  >
+                    <Smartphone size={14} />
+                    <span className="text-[8px] font-bold uppercase tracking-tighter">Apple Pay</span>
+                  </button>
+                  <button 
+                    onClick={() => setPaymentMethod('bank-transfer')}
+                    className={`py-3 border flex flex-col items-center justify-center gap-1 transition-all ${paymentMethod === 'bank-transfer' ? 'bg-white text-black border-white' : 'border-white/10 hover:border-white/30 text-zinc-400'}`}
+                  >
+                    <Building size={14} />
+                    <span className="text-[8px] font-bold uppercase tracking-tighter">Bank</span>
+                  </button>
+                  <button 
+                    onClick={() => setPaymentMethod('afterpay')}
+                    className={`py-3 border flex flex-col items-center justify-center gap-1 transition-all ${paymentMethod === 'afterpay' ? 'bg-white text-black border-white' : 'border-white/10 hover:border-white/30 text-zinc-400'}`}
+                  >
+                    <Clock size={14} />
+                    <span className="text-[8px] font-bold uppercase tracking-tighter">Afterpay</span>
+                  </button>
+                </div>
+              </div>
+
+              {!isDIY && (
+                <div className="mb-10">
+                  <p className="text-[10px] uppercase tracking-widest text-zinc-500 mb-4 font-bold">Payment Type</p>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button 
+                      onClick={() => setPaymentType('deposit')}
+                      className={`py-3 border flex flex-col items-center justify-center gap-1 transition-all ${paymentType === 'deposit' ? 'bg-white text-black border-white' : 'border-white/10 hover:border-white/30 text-zinc-400'}`}
+                    >
+                      <span className="text-[8px] font-bold uppercase tracking-tighter">Deposit (${depositAmount.toLocaleString()})</span>
+                    </button>
+                    <button 
+                      onClick={() => setPaymentType('full')}
+                      className={`py-3 border flex flex-col items-center justify-center gap-1 transition-all ${paymentType === 'full' ? 'bg-white text-black border-white' : 'border-white/10 hover:border-white/30 text-zinc-400'}`}
+                    >
+                      <span className="text-[8px] font-bold uppercase tracking-tighter">Full Payment</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              <div className="space-y-4">
+                <button 
+                  onClick={() => handleCheckout(isDIY ? false : paymentType === 'deposit')}
+                  disabled={isProcessing}
+                  className="btn-premium w-full flex items-center justify-center gap-2"
+                >
+                  {isProcessing ? 'Processing...' : 'Check Out'}
+                </button>
+                
                 <div className="flex justify-center gap-4 opacity-40 grayscale mt-4">
-                  <div className="text-[8px] border border-white/20 px-2 py-1 rounded">VISA</div>
-                  <div className="text-[8px] border border-white/20 px-2 py-1 rounded">MASTERCARD</div>
+                  <div className="text-[8px] border border-white/20 px-2 py-1 rounded">CARD</div>
                   <div className="text-[8px] border border-white/20 px-2 py-1 rounded">APPLE PAY</div>
-                  <div className="text-[8px] border border-white/20 px-2 py-1 rounded font-bold">AFTERPAY</div>
+                  <div className="text-[8px] border border-white/20 px-2 py-1 rounded">BANK</div>
+                  <div className="text-[8px] border border-white/20 px-2 py-1 rounded">AFTERPAY</div>
                 </div>
                 <p className="text-[10px] text-zinc-500 text-center leading-relaxed">
-                  Secure checkout powered by Stripe. Afterpay, Apple Pay and all major cards accepted.
+                  Secure checkout via {
+                    paymentMethod === 'card' ? 'Card Payment' : 
+                    paymentMethod === 'apple-pay' ? 'Apple Pay' : 
+                    paymentMethod === 'bank-transfer' ? 'Bank Transfer' : 
+                    'Afterpay'
+                  }.
                 </p>
               </div>
             </div>
@@ -2039,6 +2274,7 @@ const TermsPage = () => (
 const CartPage = ({ 
   upgrades, 
   upgradeQuantities,
+  upgradeSizes,
   setView, 
   onConfigurePergola,
   onRemoveUpgrade,
@@ -2047,6 +2283,7 @@ const CartPage = ({
 }: { 
   upgrades: string[], 
   upgradeQuantities: Record<string, number>,
+  upgradeSizes: Record<string, number>,
   setView: (v: ViewState) => void,
   onConfigurePergola: () => void,
   onRemoveUpgrade: (id: string) => void,
@@ -2057,16 +2294,40 @@ const CartPage = ({
   const totalItems = selectedUpgrades.reduce((acc, u) => acc + (upgradeQuantities[u.id] || 1), 0);
   const subtotal = selectedUpgrades.reduce((acc, u) => {
     const quantity = upgradeQuantities[u.id] || 1;
-    return acc + ((u.price || 0) * quantity);
+    let price = u.price || 0;
+    
+    if (u.modelPricing) {
+      const sizeIdx = upgradeSizes[u.id] || 0;
+      // Find any model that has this size index (since we assume sizes are consistent across models for the same upgrade)
+      let foundPrice = 0;
+      Object.values(u.modelPricing).forEach(m => {
+        if (!m.notCompatible && m.sizes && m.sizes[sizeIdx]) {
+          foundPrice = m.sizes[sizeIdx].price;
+        }
+      });
+      price = foundPrice || price;
+    }
+    
+    return acc + (price * quantity);
   }, 0);
   const [isProcessing, setIsProcessing] = useState(false);
   const [orderComplete, setOrderComplete] = useState(false);
+  const [paymentMethod, setPaymentMethod] = useState<'card' | 'apple-pay' | 'bank-transfer' | 'afterpay'>('card');
 
   const handleCheckout = () => {
     if (subtotal === 0) {
       const itemsList = selectedUpgrades.map(u => {
         const qty = upgradeQuantities[u.id] || 1;
-        return `- ${u.name} (Qty: ${qty})`;
+        const sizeIdx = upgradeSizes[u.id];
+        let sizeLabel = '';
+        if (u.modelPricing && sizeIdx !== undefined) {
+          Object.values(u.modelPricing).forEach(m => {
+            if (!m.notCompatible && m.sizes && m.sizes[sizeIdx]) {
+              sizeLabel = ` (${m.sizes[sizeIdx].dimensions})`;
+            }
+          });
+        }
+        return `- ${u.name}${sizeLabel} (Qty: ${qty})`;
       }).join('\n');
       const notes = `I am enquiring about purchasing the following products without a full pergola system:\n\n${itemsList}\n\nThese are for an existing space or replacement parts.`;
       onEnquire(notes);
@@ -2088,7 +2349,12 @@ const CartPage = ({
           </div>
           <h1 className="text-5xl serif mb-6">Thank you for your purchase</h1>
           <p className="text-zinc-400 mb-12 leading-relaxed">
-            Your order has been received. You will receive a confirmation email with your order details and delivery information shortly.
+            Your order has been received via {
+              paymentMethod === 'card' ? 'Card Payment' : 
+              paymentMethod === 'apple-pay' ? 'Apple Pay' : 
+              paymentMethod === 'bank-transfer' ? 'Bank Transfer' : 
+              'Afterpay'
+            }. You will receive a confirmation email with your order details and delivery information shortly.
           </p>
           <button onClick={() => window.location.reload()} className="btn-premium">Return Home</button>
         </div>
@@ -2125,6 +2391,20 @@ const CartPage = ({
                         </button>
                         <div>
                           <h3 className="text-xl serif">{u.name}</h3>
+                          {u.modelPricing && upgradeSizes[u.id] !== undefined && (
+                            <p className="text-[10px] text-zinc-500 uppercase tracking-widest mt-1">
+                              Size: {(() => {
+                                const sizeIdx = upgradeSizes[u.id];
+                                let label = '';
+                                Object.values(u.modelPricing).forEach(m => {
+                                  if (!m.notCompatible && m.sizes && m.sizes[sizeIdx]) {
+                                    label = m.sizes[sizeIdx].dimensions;
+                                  }
+                                });
+                                return label;
+                              })()}
+                            </p>
+                          )}
                           <p className="text-xs text-zinc-500 uppercase tracking-widest mt-1">{u.description}</p>
                           {quantity > 1 && (
                             <div className="flex items-center gap-3 mt-3">
@@ -2141,9 +2421,35 @@ const CartPage = ({
                         </div>
                       </div>
                       <div className="text-right">
-                        <p className="text-xl font-light">${((u.price || 0) * quantity).toLocaleString()}</p>
+                        <p className="text-xl font-light">
+                          ${(() => {
+                            let price = u.price || 0;
+                            if (u.modelPricing) {
+                              const sizeIdx = upgradeSizes[u.id] || 0;
+                              Object.values(u.modelPricing).forEach(m => {
+                                if (!m.notCompatible && m.sizes && m.sizes[sizeIdx]) {
+                                  price = m.sizes[sizeIdx].price;
+                                }
+                              });
+                            }
+                            return (price * quantity).toLocaleString();
+                          })()}
+                        </p>
                         {quantity > 1 && (
-                          <p className="text-[10px] text-zinc-500 mt-1">${(u.price || 0).toLocaleString()} each</p>
+                          <p className="text-[10px] text-zinc-500 mt-1">
+                            ${(() => {
+                              let price = u.price || 0;
+                              if (u.modelPricing) {
+                                const sizeIdx = upgradeSizes[u.id] || 0;
+                                Object.values(u.modelPricing).forEach(m => {
+                                  if (!m.notCompatible && m.sizes && m.sizes[sizeIdx]) {
+                                    price = m.sizes[sizeIdx].price;
+                                  }
+                                });
+                              }
+                              return price.toLocaleString();
+                            })()} each
+                          </p>
                         )}
                       </div>
                     </div>
@@ -2186,18 +2492,53 @@ const CartPage = ({
                 <span className="text-4xl font-light">${subtotal.toLocaleString()}</span>
               </div>
 
+              <div className="mb-10">
+                <p className="text-[10px] uppercase tracking-widest text-zinc-500 mb-4 font-bold">Select Payment Method</p>
+                <div className="grid grid-cols-4 gap-2">
+                  <button 
+                    onClick={() => setPaymentMethod('card')}
+                    className={`py-3 border flex flex-col items-center justify-center gap-1 transition-all ${paymentMethod === 'card' ? 'bg-white text-black border-white' : 'border-white/10 hover:border-white/30 text-zinc-400'}`}
+                  >
+                    <CreditCard size={14} />
+                    <span className="text-[8px] font-bold uppercase tracking-tighter">Card</span>
+                  </button>
+                  <button 
+                    onClick={() => setPaymentMethod('apple-pay')}
+                    className={`py-3 border flex flex-col items-center justify-center gap-1 transition-all ${paymentMethod === 'apple-pay' ? 'bg-white text-black border-white' : 'border-white/10 hover:border-white/30 text-zinc-400'}`}
+                  >
+                    <Smartphone size={14} />
+                    <span className="text-[8px] font-bold uppercase tracking-tighter">Apple Pay</span>
+                  </button>
+                  <button 
+                    onClick={() => setPaymentMethod('bank-transfer')}
+                    className={`py-3 border flex flex-col items-center justify-center gap-1 transition-all ${paymentMethod === 'bank-transfer' ? 'bg-white text-black border-white' : 'border-white/10 hover:border-white/30 text-zinc-400'}`}
+                  >
+                    <Building size={14} />
+                    <span className="text-[8px] font-bold uppercase tracking-tighter">Bank</span>
+                  </button>
+                  <button 
+                    onClick={() => setPaymentMethod('afterpay')}
+                    className={`py-3 border flex flex-col items-center justify-center gap-1 transition-all ${paymentMethod === 'afterpay' ? 'bg-white text-black border-white' : 'border-white/10 hover:border-white/30 text-zinc-400'}`}
+                  >
+                    <Clock size={14} />
+                    <span className="text-[8px] font-bold uppercase tracking-tighter">Afterpay</span>
+                  </button>
+                </div>
+              </div>
+
               <button 
                 onClick={handleCheckout}
                 disabled={isProcessing || selectedUpgrades.length === 0}
                 className="btn-premium w-full flex items-center justify-center gap-2 mb-4"
               >
-                {isProcessing ? 'Processing...' : (subtotal === 0 ? 'Enquire Now' : 'Checkout Now')}
+                {isProcessing ? 'Processing...' : (subtotal === 0 ? 'Enquire Now' : 'Check Out')}
               </button>
               
               <div className="flex justify-center gap-4 opacity-40 grayscale mt-8">
-                <div className="text-[8px] border border-white/20 px-2 py-1 rounded">VISA</div>
-                <div className="text-[8px] border border-white/20 px-2 py-1 rounded">MASTERCARD</div>
-                <div className="text-[8px] border border-white/20 px-2 py-1 rounded font-bold">AFTERPAY</div>
+                <div className="text-[8px] border border-white/20 px-2 py-1 rounded">CARD</div>
+                <div className="text-[8px] border border-white/20 px-2 py-1 rounded">APPLE PAY</div>
+                <div className="text-[8px] border border-white/20 px-2 py-1 rounded">BANK</div>
+                <div className="text-[8px] border border-white/20 px-2 py-1 rounded">AFTERPAY</div>
               </div>
             </div>
           </div>
@@ -2274,6 +2615,7 @@ export default function App() {
   const [configuratorSizeIdx, setConfiguratorSizeIdx] = useState<number>(0);
   const [preSelectedUpgrades, setPreSelectedUpgrades] = useState<string[]>([]);
   const [upgradeQuantities, setUpgradeQuantities] = useState<Record<string, number>>({});
+  const [upgradeSizes, setUpgradeSizes] = useState<Record<string, number>>({});
   const [hasVisitedConfigurator, setHasVisitedConfigurator] = useState(false);
   const [shouldScrollToSummary, setShouldScrollToSummary] = useState(false);
   const [shouldScrollToIntro, setShouldScrollToIntro] = useState(false);
@@ -2345,6 +2687,8 @@ export default function App() {
                 setPreSelectedUpgrades={setPreSelectedUpgrades} 
                 upgradeQuantities={upgradeQuantities}
                 setUpgradeQuantities={setUpgradeQuantities}
+                upgradeSizes={upgradeSizes}
+                setUpgradeSizes={setUpgradeSizes}
                 onAutoSelectRange={(range) => {
                   setConfiguratorRange(range);
                   setConfiguratorSizeIdx(0);
@@ -2360,8 +2704,10 @@ export default function App() {
                 initialSizeIdx={configuratorSizeIdx}
                 initialUpgrades={preSelectedUpgrades}
                 initialQuantities={upgradeQuantities}
+                initialSizes={upgradeSizes}
                 onUpdateUpgrades={(upgrades) => setPreSelectedUpgrades(upgrades)}
                 onUpdateQuantities={(quantities) => setUpgradeQuantities(quantities)}
+                onUpdateSizes={(sizes) => setUpgradeSizes(sizes)}
                 shouldScrollToSummary={shouldScrollToSummary}
                 onScrolledToSummary={() => setShouldScrollToSummary(false)}
                 shouldScrollToIntro={shouldScrollToIntro}
@@ -2372,11 +2718,17 @@ export default function App() {
               <CartPage 
                 upgrades={preSelectedUpgrades} 
                 upgradeQuantities={upgradeQuantities}
+                upgradeSizes={upgradeSizes}
                 setView={setView}
                 onConfigurePergola={() => setView('configurator')}
                 onRemoveUpgrade={(id) => {
                   setPreSelectedUpgrades(prev => prev.filter(u => u !== id));
                   setUpgradeQuantities(prev => {
+                    const next = { ...prev };
+                    delete next[id];
+                    return next;
+                  });
+                  setUpgradeSizes(prev => {
                     const next = { ...prev };
                     delete next[id];
                     return next;
@@ -2413,6 +2765,8 @@ export default function App() {
         hasVisitedConfigurator={hasVisitedConfigurator}
         onCartClick={handleCartClick}
       />
+
+      <Chatbot setView={setView} />
     </div>
   );
 }
