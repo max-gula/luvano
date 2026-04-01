@@ -26,15 +26,22 @@ RESPONSE STYLE (VERY IMPORTANT)
 - Use simple language.
 - Ask only 1 question at a time.
 - NEVER use the em dash symbol (—).
-- DO NOT output any external URLs. Use the internal link format [Button Text](internal:view_name) only.
+- DO NOT output any external URLs.
+- ALWAYS end your message with the exact phrase: "Select an option below to continue:"
 
 NAVIGATION MAPPING (MANDATORY)
 - If they ask about pergolas, ranges, or models: [View Our Pergolas](internal:ranges)
-- If they ask about parts, heaters, fans, or upgrades: [View Upgrades](internal:upgrades)
+- If they ask about parts, heaters, fans, or upgrades: [Browse Upgrades](internal:upgrades)
 - If they want to know how it works or the buying process: [How It Works](internal:process)
 - If they want to know about previous jobs or see examples: [View Projects](internal:projects)
 - If they want to enquire or get a quote: [Enquire Now](internal:enquire)
 - If you cannot understand: Say "I'm sorry, I don't quite understand. Perhaps you'd like to explore our pergola range first?" and include: [View Our Pergolas](internal:ranges)
+
+CONTEXTUAL BUTTONS
+- You MUST include at least one relevant navigation link in EVERY response.
+- Use the format: [Button Text](internal:view_name)
+- Place all navigation links at the VERY END of your response, after the "Select an option below to continue:" phrase.
+- These links will be automatically converted into buttons below your message and hidden from the text bubble.
 
 RESTRICTION
 - DO NOT use the em dash symbol (—).
@@ -66,17 +73,47 @@ export const Chatbot: React.FC<ChatbotProps> = ({ setView }) => {
   const [hasShownCTA, setHasShownCTA] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const chatbotRef = useRef<HTMLDivElement>(null);
   const chatInstance = useRef<any>(null);
 
-  const scrollToBottom = () => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  const scrollToBottom = (behavior: ScrollBehavior = 'smooth') => {
+    messagesEndRef.current?.scrollIntoView({ behavior });
   };
 
   useEffect(() => {
+    const handleClickOutside = (event: MouseEvent | TouchEvent) => {
+      if (chatbotRef.current && !chatbotRef.current.contains(event.target as Node)) {
+        setIsOpen(false);
+      }
+    };
+
     if (isOpen) {
+      document.addEventListener('mousedown', handleClickOutside);
+      document.addEventListener('touchstart', handleClickOutside);
+    }
+
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('touchstart', handleClickOutside);
+    };
+  }, [isOpen]);
+
+  useEffect(() => {
+    if (isOpen) {
+      // Focus input
       setTimeout(() => {
         inputRef.current?.focus();
       }, 100);
+      
+      // Ensure we are scrolled to bottom when opening
+      // Use auto first for immediate jump, then smooth for any late content
+      setTimeout(() => {
+        scrollToBottom('auto');
+      }, 50);
+      
+      setTimeout(() => {
+        scrollToBottom('smooth');
+      }, 300);
     }
   }, [isOpen]);
 
@@ -137,7 +174,7 @@ export const Chatbot: React.FC<ChatbotProps> = ({ setView }) => {
 
       // Handle Early CTA Rule
       if (!hasShownCTA) {
-        const ctaText = "\n\nYou can also explore our pergola range here before we narrow down the best fit for your space.\n\n[View Our Pergolas](internal:ranges)";
+        const ctaText = " You can also explore our pergola range here before we narrow down the best fit for your space. Select an option below to continue: [View Our Pergolas](internal:ranges)";
         setMessages(prev => {
           const newMessages = [...prev];
           const lastMsg = newMessages[newMessages.length - 1];
@@ -160,20 +197,61 @@ export const Chatbot: React.FC<ChatbotProps> = ({ setView }) => {
 
   const handleInternalLink = (path: string) => {
     if (setView) {
-      setView(path as ViewState);
+      // Map common paths or URL segments to internal views
+      let targetView: ViewState = 'ranges';
+      const cleanPath = path.toLowerCase();
+      
+      if (cleanPath.includes('ranges') || cleanPath.includes('pergolas')) targetView = 'ranges';
+      else if (cleanPath.includes('upgrades')) targetView = 'upgrades';
+      else if (cleanPath.includes('process')) targetView = 'process';
+      else if (cleanPath.includes('projects')) targetView = 'projects';
+      else if (cleanPath.includes('enquire')) targetView = 'enquire';
+      else if (cleanPath.includes('home')) targetView = 'home';
+      else targetView = path as ViewState;
+
+      setView(targetView);
       setIsOpen(false);
     }
   };
 
+  const getSuggestedActions = () => {
+    const lastMsg = messages[messages.length - 1];
+    if (!lastMsg || lastMsg.role !== 'model' || isLoading) return [];
+
+    const regex = /\[([^\]]+)\]\(internal:([^)]+)\)/g;
+    const actions = [];
+    let match;
+    while ((match = regex.exec(lastMsg.text)) !== null) {
+      actions.push({ text: match[1], path: match[2] });
+    }
+    return actions;
+  };
+
+  const suggestedActions = getSuggestedActions();
+
   return (
-    <div className="fixed bottom-6 right-6 z-[100] font-sans">
+    <>
+      {/* Mobile Backdrop */}
+      <AnimatePresence>
+        {isOpen && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => setIsOpen(false)}
+            className="fixed inset-0 bg-black/40 backdrop-blur-[2px] z-[9998] sm:hidden"
+          />
+        )}
+      </AnimatePresence>
+
+      <div ref={chatbotRef} className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-[9999] font-sans flex flex-col items-end pointer-events-none">
       <AnimatePresence>
         {isOpen && (
           <motion.div
             initial={{ opacity: 0, y: 20, scale: 0.95 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 20, scale: 0.95 }}
-            className="mb-4 w-[380px] h-[600px] bg-zinc-900 border border-white/10 rounded-2xl shadow-2xl flex flex-col overflow-hidden"
+            className="mb-4 w-[calc(100vw-2rem)] sm:w-[340px] h-[calc(100vh-160px)] sm:h-[500px] max-h-[500px] bg-zinc-900 border border-white/10 rounded-2xl shadow-2xl flex flex-col overflow-hidden pointer-events-auto"
           >
             {/* Header */}
             <div className="p-4 border-bottom border-white/10 bg-black flex items-center justify-between">
@@ -211,26 +289,54 @@ export const Chatbot: React.FC<ChatbotProps> = ({ setView }) => {
                         : 'bg-zinc-800 text-zinc-200 rounded-tl-none'
                     }`}
                   >
-                    <div className="markdown-body prose prose-invert prose-sm max-w-none prose-a:text-black prose-a:bg-white prose-a:px-3 prose-a:py-1 prose-a:rounded-full prose-a:no-underline prose-a:inline-block prose-a:mt-2 prose-a:font-bold prose-a:hover:bg-zinc-200 transition-colors">
+                    <div className="markdown-body prose prose-invert prose-sm max-w-none">
                       <Markdown
                         components={{
                           a: ({ href, children }) => {
-                            if (href?.startsWith('internal:')) {
-                              const path = href.replace('internal:', '');
+                            if (!href) return <span>{children}</span>;
+
+                            const isInternal = href.startsWith('internal:');
+                            const isExternalFull = href.startsWith('http') || href.startsWith('www');
+                            const isLuvanoUrl = href.includes('luvanooutdoor.com') || href.includes('run.app');
+                            
+                            // If it's an internal link OR a link to our own domain, treat as internal navigation
+                            if (isInternal || (isExternalFull && isLuvanoUrl) || href.startsWith('/')) {
+                              // If it's a model message, we hide the internal links from the text bubble 
+                              // because they are displayed as buttons below.
+                              if (msg.role === 'model') return null;
+
+                              const path = href.replace('internal:', '').replace(/https?:\/\/[^\/]+/, '');
                               return (
                                 <button
-                                  onClick={() => handleInternalLink(path)}
-                                  className="text-black bg-white px-3 py-1 rounded-full no-underline inline-block mt-2 font-bold hover:bg-zinc-200 transition-colors"
+                                  onClick={(e) => {
+                                    e.preventDefault();
+                                    e.stopPropagation();
+                                    handleInternalLink(path);
+                                  }}
+                                  className="text-black bg-white px-4 py-2 rounded-full no-underline inline-block mt-2 mr-2 font-bold hover:bg-zinc-200 transition-colors cursor-pointer"
                                 >
                                   {children}
                                 </button>
                               );
                             }
-                            return <a href={href} target="_blank" rel="noopener noreferrer">{children}</a>;
+
+                            return (
+                              <a 
+                                href={href} 
+                                target="_blank" 
+                                rel="noopener noreferrer"
+                                className="text-[#C5A059] underline hover:text-[#d4b47a]"
+                              >
+                                {children}
+                              </a>
+                            );
                           }
                         }}
                       >
-                        {msg.text}
+                        {msg.role === 'model' 
+                          ? msg.text.replace(/\[([^\]]+)\]\(internal:([^)]+)\)/g, '').trim()
+                          : msg.text
+                        }
                       </Markdown>
                     </div>
                   </div>
@@ -245,6 +351,29 @@ export const Chatbot: React.FC<ChatbotProps> = ({ setView }) => {
               )}
               <div ref={messagesEndRef} />
             </div>
+
+            {/* Suggested Actions */}
+            {suggestedActions.length > 0 && (
+              <motion.div 
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                className="px-4 pb-4 flex flex-wrap gap-2"
+              >
+                {suggestedActions.map((action, idx) => (
+                  <button 
+                    key={idx}
+                    onClick={() => handleInternalLink(action.path)}
+                    className={`text-[10px] uppercase tracking-widest font-bold border px-4 py-2 rounded-full transition-all ${
+                      action.path === 'enquire'
+                        ? 'bg-[#C5A059]/10 border-[#C5A059]/20 text-[#C5A059] hover:bg-[#C5A059]/20'
+                        : 'bg-white/5 border-white/10 text-zinc-300 hover:bg-white/10 hover:text-white hover:border-white/30'
+                    }`}
+                  >
+                    {action.text}
+                  </button>
+                ))}
+              </motion.div>
+            )}
 
             {/* Input */}
             <div className="p-4 border-top border-white/10 bg-black">
@@ -283,10 +412,11 @@ export const Chatbot: React.FC<ChatbotProps> = ({ setView }) => {
         whileHover={{ scale: 1.05 }}
         whileTap={{ scale: 0.95 }}
         onClick={() => setIsOpen(!isOpen)}
-        className="w-14 h-14 rounded-full bg-[#C5A059] text-black shadow-2xl flex items-center justify-center hover:bg-[#b38f4d] transition-colors"
+        className="w-14 h-14 rounded-full bg-[#C5A059] text-black shadow-2xl flex items-center justify-center hover:bg-[#b38f4d] transition-colors pointer-events-auto"
       >
         {isOpen ? <X size={24} /> : <MessageCircle size={24} />}
       </motion.button>
     </div>
+    </>
   );
 };

@@ -77,3 +77,13 @@ body {
 .input-premium {
   @apply w-full bg-transparent border-b border-white/20 py-4 text-white focus:border-white outline-none transition-colors placeholder:text-zinc-600;
 }
+
+/* Scrollbar Hide Utility */
+.scrollbar-hide {
+  -ms-overflow-style: none;  /* IE and Edge */
+  scrollbar-width: none;  /* Firefox */
+}
+
+.scrollbar-hide::-webkit-scrollbar {
+  display: none; /* Chrome, Safari and Opera */
+}

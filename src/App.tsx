@@ -23,8 +23,8 @@ const FAQItem: React.FC<{
       className={`group border border-white/5 transition-all duration-500 cursor-pointer overflow-hidden ${isOpen ? 'bg-white/5 border-white/20' : 'bg-zinc-900/20 hover:bg-zinc-900/40 hover:border-white/10'}`}
       onClick={onToggle}
     >
-      <div className="p-8 flex justify-between items-center">
-        <h3 className={`text-lg transition-colors duration-300 ${isOpen ? 'text-white' : 'text-zinc-300 group-hover:text-white'}`}>{question}</h3>
+      <div className="p-4 sm:p-8 flex justify-between items-center">
+        <h3 className={`text-base sm:text-lg transition-colors duration-300 ${isOpen ? 'text-white' : 'text-zinc-300 group-hover:text-white'}`}>{question}</h3>
         <div className={`transition-transform duration-500 ${isOpen ? 'rotate-180' : ''}`}>
           <Plus size={20} className={isOpen ? 'text-white' : 'text-zinc-500'} />
         </div>
@@ -37,7 +37,7 @@ const FAQItem: React.FC<{
             exit={{ height: 0, opacity: 0 }}
             transition={{ duration: 0.5, ease: [0.4, 0, 0.2, 1] }}
           >
-            <div className="px-8 pb-8 text-zinc-400 leading-relaxed text-sm">
+            <div className="px-4 pb-4 sm:px-8 sm:pb-8 text-zinc-400 leading-relaxed text-sm">
               {answer}
             </div>
           </motion.div>
@@ -240,8 +240,8 @@ const Footer = ({ setView }: { setView: (v: ViewState) => void }) => (
         <div>
           <h4 className="text-[11px] uppercase tracking-[0.2em] font-bold mb-8">Contact</h4>
           <ul className="space-y-4">
-            <li className="text-zinc-500 text-sm flex items-center gap-3"><Phone size={14} /> 1300 LUVANO</li>
-            <li className="text-zinc-500 text-sm flex items-center gap-3"><Mail size={14} /> hello@Luvano.com.au</li>
+            <li className="text-zinc-500 text-sm flex items-center gap-3"><Phone size={14} /> <a href="tel:0491124500" className="hover:text-white transition-colors">0491124500</a></li>
+            <li className="text-zinc-500 text-sm flex items-center gap-3"><Mail size={14} /> <a href="mailto:contact@luvanooutdoor.com" className="hover:text-white transition-colors">contact@luvanooutdoor.com</a></li>
             <li className="text-zinc-500 text-sm flex items-center gap-3"><MapPin size={14} /> Australia</li>
           </ul>
         </div>
@@ -533,14 +533,14 @@ const HomePage = ({ setView, onSelectRange, cartCount }: {
       </section>
 
       {/* FAQ Section */}
-      <section className="py-32 bg-zinc-950">
+      <section className="py-20 sm:py-32 bg-zinc-950">
         <div className="max-w-7xl mx-auto px-6">
-          <div className="max-w-3xl mb-20">
+          <div className="max-w-3xl mb-10 sm:mb-20">
             <span className="section-label">Common Enquiries</span>
-            <h2 className="text-5xl serif">Frequently Asked <span className="italic">Questions</span></h2>
+            <h2 className="text-4xl sm:text-5xl serif">Frequently Asked <span className="italic">Questions</span></h2>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div className="grid grid-cols-2 gap-3 sm:gap-6">
             {faqs.map((faq, idx) => (
               <FAQItem 
                 key={idx} 
@@ -2065,7 +2065,7 @@ const ContactPage = () => (
               </div>
               <div>
                 <span className="text-[10px] uppercase tracking-widest text-zinc-500 font-bold mb-1 block">Phone</span>
-                <p className="text-2xl serif">1300 LUVANO</p>
+                <p className="text-2xl serif"><a href="tel:0491124500" className="hover:text-timber transition-colors">0491124500</a></p>
               </div>
             </div>
             <div className="flex gap-8 items-center">
@@ -2074,7 +2074,7 @@ const ContactPage = () => (
               </div>
               <div>
                 <span className="text-[10px] uppercase tracking-widest text-zinc-500 font-bold mb-1 block">Email</span>
-                <p className="text-2xl serif">hello@Luvano.com.au</p>
+                <p className="text-2xl serif"><a href="mailto:contact@luvanooutdoor.com" className="hover:text-timber transition-colors">contact@luvanooutdoor.com</a></p>
               </div>
             </div>
             <div className="flex gap-8 items-center">
@@ -2233,7 +2233,7 @@ const PrivacyPage = () => (
         </section>
         <section>
           <h2 className="text-2xl text-white serif mb-4">5. Contact Us</h2>
-          <p>If you have any questions regarding this Privacy Policy, you may contact us at hello@Luvano.com.au.</p>
+          <p>If you have any questions regarding this Privacy Policy, you may contact us at <a href="mailto:contact@luvanooutdoor.com" className="text-white hover:text-timber transition-colors underline">contact@luvanooutdoor.com</a>.</p>
         </section>
       </div>
     </div>
