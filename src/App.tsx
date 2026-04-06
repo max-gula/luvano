@@ -8,7 +8,7 @@ import {
 } from 'lucide-react';
 import { Chatbot } from './components/Chatbot';
 import { PERGOLA_MODELS, UPGRADES, BUDGET_BRACKETS } from './constants';
-import { ViewState, PergolaRange, PergolaModel, Upgrade } from './types';
+import { ViewState, PergolaRange, PergolaModel, Upgrade, CartUpgrade } from './types';
 
 // --- Components ---
 
@@ -677,14 +677,15 @@ const RangesPage = ({ setView, selectedRange, onConfigureRange }: { setView: (v:
   );
 };
 
-const UpgradesPage = ({ setView, preSelectedUpgrades, setPreSelectedUpgrades, upgradeQuantities, setUpgradeQuantities, upgradeSizes, setUpgradeSizes, onAutoSelectRange }: { 
+const UpgradesPage = ({ 
+  setView, 
+  cartUpgrades, 
+  setCartUpgrades, 
+  onAutoSelectRange 
+}: { 
   setView: (v: ViewState) => void, 
-  preSelectedUpgrades: string[],
-  setPreSelectedUpgrades: React.Dispatch<React.SetStateAction<string[]>>,
-  upgradeQuantities: Record<string, number>,
-  setUpgradeQuantities: React.Dispatch<React.SetStateAction<Record<string, number>>>,
-  upgradeSizes: Record<string, number>,
-  setUpgradeSizes: React.Dispatch<React.SetStateAction<Record<string, number>>>,
+  cartUpgrades: CartUpgrade[],
+  setCartUpgrades: React.Dispatch<React.SetStateAction<CartUpgrade[]>>,
   onAutoSelectRange?: (range: PergolaRange) => void
 }) => {
   const [animatingItems, setAnimatingItems] = useState<{id: string, x: number, y: number}[]>([]);
@@ -742,42 +743,30 @@ const UpgradesPage = ({ setView, preSelectedUpgrades, setPreSelectedUpgrades, up
       const animId = Math.random().toString(36).substr(2, 9);
       setAnimatingItems(prev => [...prev, { id: animId, x: rect.left, y: rect.top }]);
       
-      // Add to state
-      setPreSelectedUpgrades(prev => prev.includes(upgradeId) ? prev : [...prev, upgradeId]);
-      setUpgradeQuantities(prev => ({
-        ...prev,
-        [upgradeId]: (prev[upgradeId] || 0) + 1
-      }));
-      
-      // Set the size if it was selected
+      // Determine size index
+      let sizeIdx = 0;
       if (localSelectedSizes[upgradeId] !== undefined) {
         const upgrade = UPGRADES.find(u => u.id === upgradeId);
         if (upgrade?.modelPricing) {
-          // Find the index of the selected dimensions in any compatible model
-          let foundIndex = 0;
           Object.values(upgrade.modelPricing).forEach(m => {
             if (!m.notCompatible && m.sizes) {
               const idx = m.sizes.findIndex(s => s.dimensions === localSelectedSizes[upgradeId]);
-              if (idx !== -1) foundIndex = idx;
+              if (idx !== -1) sizeIdx = idx;
             }
           });
-          
-          setUpgradeSizes(prev => ({
-            ...prev,
-            [upgradeId]: foundIndex
-          }));
-        }
-      } else {
-        // Default to first size if not selected but available
-        const upgrade = UPGRADES.find(u => u.id === upgradeId);
-        if (upgrade?.modelPricing) {
-          setUpgradeSizes(prev => ({
-            ...prev,
-            [upgradeId]: 0
-          }));
         }
       }
 
+      // Add to state
+      setCartUpgrades(prev => {
+        const existing = prev.find(u => u.id === upgradeId && u.sizeIdx === sizeIdx);
+        if (existing) {
+          return prev.map(u => (u.id === upgradeId && u.sizeIdx === sizeIdx) ? { ...u, quantity: u.quantity + 1 } : u);
+        } else {
+          return [...prev, { id: upgradeId, sizeIdx, quantity: 1 }];
+        }
+      });
+      
       setLastAdded(upgradeId);
 
       // Auto-select Monaco for glass doors
@@ -790,6 +779,14 @@ const UpgradesPage = ({ setView, preSelectedUpgrades, setPreSelectedUpgrades, up
         setAnimatingItems(prev => prev.filter(item => item.id !== animId));
       }, 1000);
     }
+  };
+
+  const getUpgradeQuantity = (id: string) => {
+    return cartUpgrades.filter(u => u.id === id).reduce((acc, u) => acc + u.quantity, 0);
+  };
+
+  const isUpgradeInCart = (id: string) => {
+    return cartUpgrades.some(u => u.id === id);
   };
 
   return (
@@ -921,7 +918,7 @@ const UpgradesPage = ({ setView, preSelectedUpgrades, setPreSelectedUpgrades, up
                             onClick={() => setLocalSelectedSizes(prev => ({ ...prev, [upgrade.id]: s.dimensions }))}
                             className={`px-3 py-1.5 text-[9px] border transition-all ${
                               localSelectedSizes[upgrade.id] === s.dimensions || 
-                              (!localSelectedSizes[upgrade.id] && (upgradeSizes[upgrade.id] ?? 0) === s.index)
+                              (!localSelectedSizes[upgrade.id] && s.index === 0)
                                 ? 'bg-white text-black border-white' 
                                 : 'border-white/10 hover:border-white/30 text-white'
                             }`}
@@ -942,17 +939,16 @@ const UpgradesPage = ({ setView, preSelectedUpgrades, setPreSelectedUpgrades, up
                         if (upgrade.price !== undefined) return upgrade.price.toLocaleString();
                         if (upgrade.modelPricing) {
                           const selectedDims = localSelectedSizes[upgrade.id];
-                          const selectedIdx = upgradeSizes[upgrade.id] ?? 0;
                           
-                          // Find price for selected dimensions or index
+                          // Find price for selected dimensions
                           let price: number | null = null;
                           Object.values(upgrade.modelPricing).forEach(m => {
                             if (!m.notCompatible && m.sizes) {
                               if (selectedDims) {
                                 const s = m.sizes.find(sz => sz.dimensions === selectedDims);
                                 if (s) price = s.price;
-                              } else if (m.sizes[selectedIdx]) {
-                                price = m.sizes[selectedIdx].price;
+                              } else if (m.sizes[0]) {
+                                price = m.sizes[0].price;
                               }
                             }
                           });
@@ -972,21 +968,21 @@ const UpgradesPage = ({ setView, preSelectedUpgrades, setPreSelectedUpgrades, up
                     </span>
                   </div>
                   <div className="flex items-center gap-2">
-                    {preSelectedUpgrades.includes(upgrade.id) && (
+                    {isUpgradeInCart(upgrade.id) && (
                       <div className="bg-white/10 px-3 py-2 border border-white/10 flex items-center gap-2">
-                        <span className="text-[10px] font-bold text-white">x{upgradeQuantities[upgrade.id] || 1}</span>
+                        <span className="text-[10px] font-bold text-white">x{getUpgradeQuantity(upgrade.id)}</span>
                       </div>
                     )}
                     <motion.button 
                       whileTap={{ scale: 0.95 }}
                       onClick={(e) => handleAddToCart(e, upgrade.id)}
                       className={`px-4 py-2 text-[9px] lg:text-[10px] uppercase tracking-widest font-bold transition-all border ${
-                        preSelectedUpgrades.includes(upgrade.id) 
+                        isUpgradeInCart(upgrade.id) 
                           ? 'bg-white text-black border-white' 
                           : 'border-white/20 hover:border-white text-white'
                       }`}
                     >
-                      {preSelectedUpgrades.includes(upgrade.id) ? 'Add More' : 'Add to Cart'}
+                      {isUpgradeInCart(upgrade.id) ? 'Add More' : 'Add to Cart'}
                     </motion.button>
                   </div>
                 </div>
@@ -1373,12 +1369,8 @@ const EnquirePage = ({ prefilledNotes = '' }: { prefilledNotes?: string }) => {
 const ConfiguratorPage = ({ 
   initialRange, 
   initialSizeIdx = 0,
-  initialUpgrades = [], 
-  initialQuantities = {},
-  initialSizes = {},
-  onUpdateUpgrades, 
-  onUpdateQuantities,
-  onUpdateSizes,
+  initialCartUpgrades = [], 
+  onUpdateCartUpgrades, 
   shouldScrollToSummary, 
   onScrolledToSummary,
   shouldScrollToIntro,
@@ -1386,12 +1378,8 @@ const ConfiguratorPage = ({
 }: { 
   initialRange?: PergolaRange | null,
   initialSizeIdx?: number,
-  initialUpgrades?: string[],
-  initialQuantities?: Record<string, number>,
-  initialSizes?: Record<string, number>,
-  onUpdateUpgrades?: (upgrades: string[]) => void,
-  onUpdateQuantities?: (quantities: Record<string, number>) => void,
-  onUpdateSizes?: (sizes: Record<string, number>) => void,
+  initialCartUpgrades?: CartUpgrade[],
+  onUpdateCartUpgrades?: (upgrades: CartUpgrade[]) => void,
   shouldScrollToSummary?: boolean,
   onScrolledToSummary?: () => void,
   shouldScrollToIntro?: boolean,
@@ -1401,12 +1389,10 @@ const ConfiguratorPage = ({
   const [selectedSizeIdx, setSelectedSizeIdx] = useState(initialSizeIdx);
   const [selectedColor, setSelectedColor] = useState('White');
   const [selectedMountingType, setSelectedMountingType] = useState<'Free Standing' | 'Wall Mounted'>('Free Standing');
-  const [selectedUpgrades, setSelectedUpgrades] = useState<string[]>(initialUpgrades);
-  const [selectedUpgradeSizes, setSelectedUpgradeSizes] = useState<Record<string, number>>(initialSizes);
-  const [selectedUpgradeQuantities, setSelectedUpgradeQuantities] = useState<Record<string, number>>(
-    Object.keys(initialQuantities).length > 0 ? initialQuantities : initialUpgrades.reduce((acc, id) => ({ ...acc, [id]: 1 }), {})
-  );
+  const [selectedCartUpgrades, setSelectedCartUpgrades] = useState<CartUpgrade[]>(initialCartUpgrades);
   const [expandedUpgrade, setExpandedUpgrade] = useState<string | null>(null);
+  const [configuringSizeIdx, setConfiguringSizeIdx] = useState<number>(0);
+  const [configuringQuantity, setConfiguringQuantity] = useState<number>(1);
   const [isDIY, setIsDIY] = useState(true);
   const [isProcessing, setIsProcessing] = useState(false);
   const [depositPaid, setDepositPaid] = useState(false);
@@ -1423,22 +1409,10 @@ const ConfiguratorPage = ({
   }, [initialRange, initialSizeIdx]);
 
   useEffect(() => {
-    if (onUpdateUpgrades) {
-      onUpdateUpgrades(selectedUpgrades);
+    if (onUpdateCartUpgrades) {
+      onUpdateCartUpgrades(selectedCartUpgrades);
     }
-  }, [selectedUpgrades, onUpdateUpgrades]);
-
-  useEffect(() => {
-    if (onUpdateQuantities) {
-      onUpdateQuantities(selectedUpgradeQuantities);
-    }
-  }, [selectedUpgradeQuantities, onUpdateQuantities]);
-
-  useEffect(() => {
-    if (onUpdateSizes) {
-      onUpdateSizes(selectedUpgradeSizes);
-    }
-  }, [selectedUpgradeSizes, onUpdateSizes]);
+  }, [selectedCartUpgrades, onUpdateCartUpgrades]);
 
   const model = PERGOLA_MODELS.find(m => m.id === selectedRange)!;
   const size = model.sizes[selectedSizeIdx];
@@ -1446,65 +1420,55 @@ const ConfiguratorPage = ({
 
   // Ensure upgrade sizes are compatible with current pergola dimensions
   useEffect(() => {
-    const newSizes = { ...selectedUpgradeSizes };
     let changed = false;
-
-    selectedUpgrades.forEach(uid => {
-      const u = UPGRADES.find(up => up.id === uid);
+    const nextUpgrades = selectedCartUpgrades.map(item => {
+      const u = UPGRADES.find(up => up.id === item.id);
       if (u?.modelPricing && u.modelPricing[selectedRange]) {
         const pricing = u.modelPricing[selectedRange]!;
         if (!pricing.notCompatible) {
-          const currentSizeIdx = selectedUpgradeSizes[uid] || 0;
-          const currentSize = pricing.sizes[currentSizeIdx];
+          const currentSize = pricing.sizes[item.sizeIdx];
           const isCompatible = pergolaParts.includes(parseFloat(currentSize?.dimensions || '0'));
 
           if (!isCompatible) {
             const firstCompatibleIdx = pricing.sizes.findIndex(s => pergolaParts.includes(parseFloat(s.dimensions)));
             if (firstCompatibleIdx !== -1) {
-              newSizes[uid] = firstCompatibleIdx;
               changed = true;
+              return { ...item, sizeIdx: firstCompatibleIdx };
             }
           }
         }
       }
+      return item;
     });
 
     if (changed) {
-      setSelectedUpgradeSizes(newSizes);
+      setSelectedCartUpgrades(nextUpgrades);
     }
-  }, [selectedRange, selectedSizeIdx, selectedUpgrades, selectedUpgradeSizes, pergolaParts]);
+  }, [selectedRange, selectedSizeIdx, pergolaParts]);
 
-  const upgradesPrice = UPGRADES
-    .filter(u => selectedUpgrades.includes(u.id))
-    .reduce((acc, u) => {
-      const quantity = selectedUpgradeQuantities[u.id] || 1;
-      let unitPrice = 0;
+  const upgradesPrice = selectedCartUpgrades.reduce((acc, item) => {
+    const u = UPGRADES.find(up => up.id === item.id);
+    if (!u) return acc;
 
-      if (u.modelPricing && u.modelPricing[selectedRange]) {
-        const pricing = u.modelPricing[selectedRange]!;
-        if (pricing.notCompatible) return acc;
-        
-        // Filter sizes compatible with current pergola dimensions
-        const compatibleSizes = pricing.sizes.filter(s => 
-          pergolaParts.includes(parseFloat(s.dimensions))
-        );
-        
-        if (compatibleSizes.length === 0) return acc;
-
-        const selectedSize = pricing.sizes[selectedUpgradeSizes[u.id] || 0];
-        const isSelectedCompatible = pergolaParts.includes(parseFloat(selectedSize?.dimensions || '0'));
-        
-        if (isSelectedCompatible) {
-          unitPrice = selectedSize.price || 0;
-        } else {
-          // If current selection is incompatible, use the first compatible size's price
-          unitPrice = compatibleSizes[0].price || 0;
-        }
+    let unitPrice = 0;
+    if (u.modelPricing && u.modelPricing[selectedRange]) {
+      const pricing = u.modelPricing[selectedRange]!;
+      if (pricing.notCompatible) return acc;
+      
+      const selectedSize = pricing.sizes[item.sizeIdx];
+      const isCompatible = pergolaParts.includes(parseFloat(selectedSize?.dimensions || '0'));
+      
+      if (isCompatible) {
+        unitPrice = selectedSize.price || 0;
       } else {
-        unitPrice = u.price || 0;
+        const compatibleSizes = pricing.sizes.filter(s => pergolaParts.includes(parseFloat(s.dimensions)));
+        unitPrice = compatibleSizes.length > 0 ? compatibleSizes[0].price : 0;
       }
-      return acc + (unitPrice * quantity);
-    }, 0);
+    } else {
+      unitPrice = u.price || 0;
+    }
+    return acc + (unitPrice * item.quantity);
+  }, 0);
 
   const totalPrice = size.price + upgradesPrice;
   const depositAmount = Math.round(totalPrice * 0.1);
@@ -1555,29 +1519,27 @@ const ConfiguratorPage = ({
     }, 1500);
   };
 
-  const toggleUpgrade = (id: string) => {
-    setSelectedUpgrades(prev => {
-      const isSelected = prev.includes(id);
-      if (isSelected) {
-        setSelectedUpgradeQuantities(q => {
-          const newQ = { ...q };
-          delete newQ[id];
-          return newQ;
-        });
-        return prev.filter(i => i !== id);
+  const addToCart = (id: string, sizeIdx: number, quantity: number) => {
+    setSelectedCartUpgrades(prev => {
+      const existing = prev.find(u => u.id === id && u.sizeIdx === sizeIdx);
+      if (existing) {
+        return prev.map(u => (u.id === id && u.sizeIdx === sizeIdx) ? { ...u, quantity: u.quantity + quantity } : u);
       } else {
-        setSelectedUpgradeQuantities(q => ({ ...q, [id]: 1 }));
-        return [...prev, id];
+        return [...prev, { id, sizeIdx, quantity }];
       }
     });
   };
 
-  const updateUpgradeQuantity = (id: string, delta: number) => {
-    setSelectedUpgradeQuantities(prev => {
-      const current = prev[id] || 1;
-      const next = Math.max(1, current + delta);
-      return { ...prev, [id]: next };
-    });
+  const removeFromCart = (id: string, sizeIdx: number) => {
+    setSelectedCartUpgrades(prev => prev.filter(u => !(u.id === id && u.sizeIdx === sizeIdx)));
+  };
+
+  const updateQuantity = (id: string, sizeIdx: number, delta: number) => {
+    setSelectedCartUpgrades(prev => prev.map(u => 
+      (u.id === id && u.sizeIdx === sizeIdx) 
+        ? { ...u, quantity: Math.max(1, u.quantity + delta) } 
+        : u
+    ));
   };
 
   if (depositPaid) {
@@ -1733,7 +1695,8 @@ const ConfiguratorPage = ({
                 {UPGRADES.map(u => {
                   const pricing = u.modelPricing?.[selectedRange];
                   const isCompatible = !u.modelPricing || (pricing && !pricing.notCompatible);
-                  const isSelected = selectedUpgrades.includes(u.id);
+                  const itemsInCart = selectedCartUpgrades.filter(item => item.id === u.id);
+                  const isSelected = itemsInCart.length > 0;
                   const isExpanded = expandedUpgrade === u.id;
                   
                   if (!isCompatible) return null;
@@ -1741,7 +1704,15 @@ const ConfiguratorPage = ({
                   return (
                     <div key={u.id} className={`border transition-all ${isExpanded ? 'border-white bg-white/5' : 'border-white/10'}`}>
                       <button 
-                        onClick={() => setExpandedUpgrade(isExpanded ? null : u.id)}
+                        onClick={() => {
+                          if (!isExpanded) {
+                            // Reset configuring state when expanding
+                            const firstCompatibleIdx = pricing?.sizes.findIndex(s => pergolaParts.includes(parseFloat(s.dimensions))) ?? 0;
+                            setConfiguringSizeIdx(firstCompatibleIdx !== -1 ? firstCompatibleIdx : 0);
+                            setConfiguringQuantity(1);
+                          }
+                          setExpandedUpgrade(isExpanded ? null : u.id);
+                        }}
                         className={`w-full p-6 flex justify-between items-center ${isExpanded ? 'text-white' : 'text-zinc-400'}`}
                       >
                         <div className="text-left">
@@ -1769,9 +1740,9 @@ const ConfiguratorPage = ({
                                   return (
                                     <button
                                       key={s.dimensions}
-                                      onClick={() => setSelectedUpgradeSizes(prev => ({ ...prev, [u.id]: idx }))}
+                                      onClick={() => setConfiguringSizeIdx(idx)}
                                       className={`p-3 text-[10px] border transition-all ${
-                                        (selectedUpgradeSizes[u.id] || 0) === idx 
+                                        configuringSizeIdx === idx 
                                           ? 'bg-white text-black border-white' 
                                           : 'border-white/10 hover:border-white/30 text-white'
                                       }`}
@@ -1788,14 +1759,14 @@ const ConfiguratorPage = ({
                             <p className="text-[9px] uppercase tracking-widest text-zinc-500">Quantity</p>
                             <div className="flex items-center gap-4 bg-white/5 border border-white/10 p-1">
                               <button 
-                                onClick={() => updateUpgradeQuantity(u.id, -1)}
+                                onClick={() => setConfiguringQuantity(prev => Math.max(1, prev - 1))}
                                 className="w-8 h-8 flex items-center justify-center hover:bg-white/10 transition-colors text-white"
                               >
                                 <Minus size={14} />
                               </button>
-                              <span className="text-sm font-bold w-4 text-center text-white">{selectedUpgradeQuantities[u.id] || 1}</span>
+                              <span className="text-sm font-bold w-4 text-center text-white">{configuringQuantity}</span>
                               <button 
-                                onClick={() => updateUpgradeQuantity(u.id, 1)}
+                                onClick={() => setConfiguringQuantity(prev => prev + 1)}
                                 className="w-8 h-8 flex items-center justify-center hover:bg-white/10 transition-colors text-white"
                               >
                                 <Plus size={14} />
@@ -1804,15 +1775,35 @@ const ConfiguratorPage = ({
                           </div>
 
                           <button 
-                            onClick={() => toggleUpgrade(u.id)}
-                            className={`w-full py-4 text-[10px] uppercase tracking-widest font-bold transition-all ${
-                              isSelected 
-                                ? 'bg-red-500/10 text-red-500 border border-red-500/20 hover:bg-red-500/20' 
-                                : 'bg-white text-black hover:bg-zinc-200'
-                            }`}
+                            onClick={() => addToCart(u.id, configuringSizeIdx, configuringQuantity)}
+                            className="w-full py-4 text-[10px] uppercase tracking-widest font-bold transition-all bg-white text-black hover:bg-zinc-200"
                           >
-                            {isSelected ? 'Remove from Cart' : 'Add to Cart'}
+                            Add to Cart
                           </button>
+
+                          {itemsInCart.length > 0 && (
+                            <div className="pt-4 border-t border-white/5">
+                              <p className="text-[9px] uppercase tracking-widest text-zinc-500 mb-3">Currently in Cart</p>
+                              <div className="space-y-2">
+                                {itemsInCart.map((item, idx) => {
+                                  const s = pricing?.sizes[item.sizeIdx];
+                                  return (
+                                    <div key={`${item.id}-${item.sizeIdx}-${idx}`} className="flex items-center justify-between bg-white/5 p-3 border border-white/10">
+                                      <span className="text-[10px] text-white uppercase tracking-widest">
+                                        {s?.dimensions || 'Standard'} x{item.quantity}
+                                      </span>
+                                      <button 
+                                        onClick={() => removeFromCart(item.id, item.sizeIdx)}
+                                        className="text-[9px] text-red-500 uppercase tracking-widest font-bold hover:opacity-60"
+                                      >
+                                        Remove
+                                      </button>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          )}
                         </div>
                       )}
                     </div>
@@ -1870,39 +1861,32 @@ const ConfiguratorPage = ({
                   <span className="text-zinc-500">Mounting: {selectedMountingType}</span>
                   <span>Included</span>
                 </div>
-                {selectedUpgrades.map(uid => {
-                  const u = UPGRADES.find(up => up.id === uid)!;
-                  let price = u.price || 0;
+                {selectedCartUpgrades.map((item, idx) => {
+                  const u = UPGRADES.find(up => up.id === item.id)!;
+                  let price = 0;
                   let label = u.name;
 
                   if (u.modelPricing && u.modelPricing[selectedRange]) {
                     const pricing = u.modelPricing[selectedRange]!;
                     if (pricing.notCompatible) {
-                      price = 0;
                       label = `${u.name} (not applicable)`;
                     } else {
-                      const sizeIdx = selectedUpgradeSizes[u.id] || 0;
-                      let s = pricing.sizes[sizeIdx];
+                      const s = pricing.sizes[item.sizeIdx];
                       const isSizeCompatible = pergolaParts.includes(parseFloat(s?.dimensions || '0'));
-                      
-                      if (!isSizeCompatible) {
-                        const compatibleSizes = pricing.sizes.filter(cs => pergolaParts.includes(parseFloat(cs.dimensions)));
-                        s = compatibleSizes[0];
-                      }
-                      
                       price = s?.price || 0;
-                      label = `${u.name} (${s?.dimensions || ''})`;
+                      label = `${u.name} (${s?.dimensions || 'N/A'})${!isSizeCompatible ? ' (incompatible size)' : ''}`;
                     }
+                  } else {
+                    price = u.price || 0;
                   }
 
-                  const quantity = selectedUpgradeQuantities[uid] || 1;
-                  const totalUpgradePrice = price * quantity;
+                  const totalUpgradePrice = price * item.quantity;
 
                   return (
-                    <div key={uid} className="flex justify-between items-center text-sm group/item">
+                    <div key={`${item.id}-${item.sizeIdx}-${idx}`} className="flex justify-between items-center text-sm group/item">
                       <div className="flex items-center gap-3">
                         <button 
-                          onClick={() => toggleUpgrade(uid)}
+                          onClick={() => removeFromCart(item.id, item.sizeIdx)}
                           className="w-5 h-5 rounded-full border border-white/20 flex items-center justify-center hover:bg-red-500 hover:border-red-500 transition-all text-zinc-500 hover:text-white"
                           title="Remove item"
                         >
@@ -1910,15 +1894,22 @@ const ConfiguratorPage = ({
                         </button>
                         <span className="text-zinc-500 flex items-center gap-2">
                           {label} 
-                          {quantity > 1 && (
+                          {item.quantity > 1 && (
                             <div className="flex items-center gap-1.5 ml-1">
-                              <span className="text-[10px] font-bold">x{quantity}</span>
+                              <span className="text-[10px] font-bold">x{item.quantity}</span>
                               <button 
-                                onClick={() => updateUpgradeQuantity(uid, -1)}
+                                onClick={() => updateQuantity(item.id, item.sizeIdx, -1)}
                                 className="w-4 h-4 rounded-full border border-white/10 flex items-center justify-center hover:bg-white/20 transition-all text-white"
                                 title="Reduce quantity"
                               >
                                 <Minus size={8} />
+                              </button>
+                              <button 
+                                onClick={() => updateQuantity(item.id, item.sizeIdx, 1)}
+                                className="w-4 h-4 rounded-full border border-white/10 flex items-center justify-center hover:bg-white/20 transition-all text-white"
+                                title="Increase quantity"
+                              >
+                                <Plus size={8} />
                               </button>
                             </div>
                           )}
@@ -2215,25 +2206,112 @@ const PrivacyPage = () => (
       <span className="section-label">Legal</span>
       <h1 className="heading-display mb-12">Privacy <span className="italic text-timber">Policy</span></h1>
       <div className="prose prose-invert max-w-none text-zinc-400 space-y-8">
+        <p className="text-sm">Last updated: April 6, 2026</p>
+        
         <section>
           <h2 className="text-2xl text-white serif mb-4">1. Introduction</h2>
-          <p>At Luvano Outdoor, we are committed to protecting your privacy. This Privacy Policy explains how we collect, use, and safeguard your personal information when you visit our website or use our services.</p>
+          <p>Luvano Outdoor (“we”, “us”, “our”) is committed to protecting the privacy of individuals and ensuring that personal information is handled responsibly and in accordance with applicable privacy laws in Australia, including the Privacy Act 1988 (Cth) and the Australian Privacy Principles (APPs).</p>
+          <p>This Privacy Policy explains how we collect, use, store, disclose and protect personal information obtained through our website, enquiry forms, communications, and interactions with Luvano Outdoor. By using our website or providing your information, you consent to the practices described in this policy.</p>
         </section>
+
         <section>
-          <h2 className="text-2xl text-white serif mb-4">2. Information We Collect</h2>
-          <p>We may collect personal information such as your name, email address, phone number, and project details when you fill out our inquiry forms or use our interactive configurator.</p>
+          <h2 className="text-2xl text-white serif mb-4">2. What Personal Information We Collect</h2>
+          <p>We may collect personal information including:</p>
+          <ul className="list-disc pl-5 space-y-2">
+            <li>Full name</li>
+            <li>Phone number</li>
+            <li>Email address</li>
+            <li>Residential or project address</li>
+            <li>Property or project details</li>
+            <li>Site photos submitted for quotes</li>
+            <li>Device and browser information</li>
+            <li>Website usage data</li>
+            <li>Communication records such as emails or enquiry forms</li>
+          </ul>
         </section>
+
         <section>
-          <h2 className="text-2xl text-white serif mb-4">3. How We Use Your Information</h2>
-          <p>We use the information we collect to provide our services, respond to your inquiries, process your orders, and improve our website and customer experience.</p>
+          <h2 className="text-2xl text-white serif mb-4">3. How We Collect Personal Information</h2>
+          <p>Personal information may be collected through:</p>
+          <ul className="list-disc pl-5 space-y-2">
+            <li>Website enquiry or quote forms</li>
+            <li>Email correspondence</li>
+            <li>Phone calls or SMS</li>
+            <li>Social media messages</li>
+            <li>Site visits and meetings</li>
+            <li>Cookies and analytics tools on our website</li>
+          </ul>
         </section>
+
         <section>
-          <h2 className="text-2xl text-white serif mb-4">4. Data Security</h2>
-          <p>We implement a variety of security measures to maintain the safety of your personal information. Your data is stored on secure servers and is only accessible by authorised personnel.</p>
+          <h2 className="text-2xl text-white serif mb-4">4. Why We Collect Your Information</h2>
+          <p>We use personal information to:</p>
+          <ul className="list-disc pl-5 space-y-2">
+            <li>Respond to enquiries</li>
+            <li>Provide quotes and estimates</li>
+            <li>Manage pergola or outdoor structure projects</li>
+            <li>Schedule consultations or installations</li>
+            <li>Improve our services and website</li>
+            <li>Send marketing communications where permitted</li>
+          </ul>
         </section>
+
         <section>
-          <h2 className="text-2xl text-white serif mb-4">5. Contact Us</h2>
-          <p>If you have any questions regarding this Privacy Policy, you may contact us at <a href="mailto:contact@luvanooutdoor.com" className="text-white hover:text-timber transition-colors underline">contact@luvanooutdoor.com</a>.</p>
+          <h2 className="text-2xl text-white serif mb-4">5. Cookies and Analytics</h2>
+          <p>Our website may use cookies and analytics tools (such as Google Analytics or advertising pixels) to understand visitor behaviour and improve website performance. You can disable cookies through your browser settings.</p>
+        </section>
+
+        <section>
+          <h2 className="text-2xl text-white serif mb-4">6. Disclosure of Personal Information</h2>
+          <p>Your information may be shared with trusted third parties including contractors, installers, hosting providers, marketing platforms, payment providers, or professional advisors where required to operate our business. We do not sell personal information.</p>
+        </section>
+
+        <section>
+          <h2 className="text-2xl text-white serif mb-4">7. Overseas Disclosure</h2>
+          <p>Some cloud or software services used by Luvano Outdoor may store data on servers outside Australia. We take reasonable steps to ensure those providers maintain appropriate privacy protections.</p>
+        </section>
+
+        <section>
+          <h2 className="text-2xl text-white serif mb-4">8. Data Security</h2>
+          <p>We take reasonable steps to protect personal information from misuse, loss, or unauthorised access. Security measures may include encrypted websites, restricted access systems, secure storage, and cybersecurity protections.</p>
+        </section>
+
+        <section>
+          <h2 className="text-2xl text-white serif mb-4">9. Access and Correction</h2>
+          <p>You may request access to the personal information we hold about you or request corrections if the information is inaccurate or outdated. Please contact us using the details below.</p>
+        </section>
+
+        <section>
+          <h2 className="text-2xl text-white serif mb-4">10. Marketing Communications</h2>
+          <p>You may receive promotional communications from us if you have made an enquiry or opted in. You can unsubscribe at any time using the link in emails or by contacting us directly.</p>
+        </section>
+
+        <section>
+          <h2 className="text-2xl text-white serif mb-4">11. Third-Party Websites</h2>
+          <p>Our website may contain links to third-party websites. We are not responsible for the privacy practices of those websites.</p>
+        </section>
+
+        <section>
+          <h2 className="text-2xl text-white serif mb-4">12. Children's Privacy</h2>
+          <p>Our services are not directed toward children under 13. We do not knowingly collect personal information from children.</p>
+        </section>
+
+        <section>
+          <h2 className="text-2xl text-white serif mb-4">13. Complaints</h2>
+          <p>If you believe your privacy rights have been breached, please contact us first so we can investigate. You may also contact the Office of the Australian Information Commissioner (OAIC).</p>
+        </section>
+
+        <section>
+          <h2 className="text-2xl text-white serif mb-4">14. Changes to This Policy</h2>
+          <p>We may update this Privacy Policy periodically. Updates will be published on our website.</p>
+        </section>
+
+        <section>
+          <h2 className="text-2xl text-white serif mb-4">15. Contact Us</h2>
+          <p>Luvano Outdoor</p>
+          <p>Website: <a href="https://www.luvanooutdoor.com" className="text-white hover:text-timber transition-colors underline">https://www.luvanooutdoor.com</a></p>
+          <p>Email: <a href="mailto:contact@luvanooutdoor.com" className="text-white hover:text-timber transition-colors underline">contact@luvanooutdoor.com</a></p>
+          <p>Phone: <a href="tel:0491124500" className="text-white hover:text-timber transition-colors underline">0491124500</a></p>
         </section>
       </div>
     </div>
@@ -2246,25 +2324,79 @@ const TermsPage = () => (
       <span className="section-label">Legal</span>
       <h1 className="heading-display mb-12">Terms of <span className="italic text-timber">Service</span></h1>
       <div className="prose prose-invert max-w-none text-zinc-400 space-y-8">
+        <p className="text-sm">Last updated: April 6, 2026</p>
+        
         <section>
-          <h2 className="text-2xl text-white serif mb-4">1. Acceptance of Terms</h2>
-          <p>By accessing and using this website, you agree to be bound by these Terms of Service and all applicable laws and regulations.</p>
+          <h2 className="text-2xl text-white serif mb-4">1. Introduction</h2>
+          <p>These Terms of Service govern the use of the Luvano Outdoor website and the services we provide, including outdoor structure supply, pergola installations, and related services. By accessing our website or engaging our services you agree to these terms.</p>
         </section>
+
         <section>
-          <h2 className="text-2xl text-white serif mb-4">2. Use of the Site</h2>
-          <p>The content on this website is for your general information and use only. It is subject to change without notice. Unauthorised use of this website may give rise to a claim for damages and/or be a criminal offence.</p>
+          <h2 className="text-2xl text-white serif mb-4">2. Services</h2>
+          <p>Luvano Outdoor provides design, supply, and installation services for outdoor structures including pergolas and related products. All services are subject to availability and project requirements.</p>
         </section>
+
         <section>
-          <h2 className="text-2xl text-white serif mb-4">3. Intellectual Property</h2>
-          <p>All trademarks, logos, and service marks displayed on the site are the property of Luvano Pty Ltd or their respective owners. You are not permitted to use these marks without prior written consent.</p>
+          <h2 className="text-2xl text-white serif mb-4">3. Quotes and Pricing</h2>
+          <p>Quotes provided by Luvano Outdoor are estimates based on information available at the time. Prices may vary due to site conditions, material costs, design changes, or additional work required. Quotes may have an expiry date and may require a deposit before work begins.</p>
         </section>
+
         <section>
-          <h2 className="text-2xl text-white serif mb-4">4. Limitation of Liability</h2>
-          <p>Luvano Pty Ltd shall not be liable for any direct, indirect, incidental, or consequential damages resulting from the use or inability to use our services or website.</p>
+          <h2 className="text-2xl text-white serif mb-4">4. Payments</h2>
+          <p>Payments must be made according to the terms outlined in your quote or invoice. Deposits may be required prior to ordering materials or scheduling work. Failure to make payments may delay or suspend services.</p>
         </section>
+
         <section>
-          <h2 className="text-2xl text-white serif mb-4">5. Governing Law</h2>
-          <p>These terms are governed by and construed in accordance with the laws of Australia, and you irrevocably submit to the exclusive jurisdiction of the courts in that location.</p>
+          <h2 className="text-2xl text-white serif mb-4">5. Project Requirements</h2>
+          <p>Customers must provide accurate information about site conditions, measurements, and access. Additional charges may apply where unforeseen site issues arise including structural limitations, electrical relocation, or access restrictions.</p>
+        </section>
+
+        <section>
+          <h2 className="text-2xl text-white serif mb-4">6. Cancellations and Changes</h2>
+          <p>Project changes requested by the customer after confirmation may result in additional charges. Cancellation fees may apply if materials have already been ordered or project preparation has begun.</p>
+        </section>
+
+        <section>
+          <h2 className="text-2xl text-white serif mb-4">7. Australian Consumer Law</h2>
+          <p>Nothing in these terms excludes rights available under Australian Consumer Law. Customers are entitled to statutory guarantees that services will be provided with due care and skill.</p>
+        </section>
+
+        <section>
+          <h2 className="text-2xl text-white serif mb-4">8. Website Use</h2>
+          <p>Users must not misuse the Luvano Outdoor website. This includes attempting to gain unauthorized access, distributing malicious software, or copying website content without permission.</p>
+        </section>
+
+        <section>
+          <h2 className="text-2xl text-white serif mb-4">9. Intellectual Property</h2>
+          <p>All website content including logos, designs, text, graphics, and images remain the intellectual property of Luvano Outdoor unless otherwise stated.</p>
+        </section>
+
+        <section>
+          <h2 className="text-2xl text-white serif mb-4">10. Limitation of Liability</h2>
+          <p>To the maximum extent permitted by law, Luvano Outdoor is not liable for indirect or consequential losses including loss of profits, delays caused by weather, supplier delays, or events beyond our control.</p>
+        </section>
+
+        <section>
+          <h2 className="text-2xl text-white serif mb-4">11. Third Party Links</h2>
+          <p>Our website may contain links to third-party websites. We are not responsible for the content or practices of those sites.</p>
+        </section>
+
+        <section>
+          <h2 className="text-2xl text-white serif mb-4">12. Changes to Terms</h2>
+          <p>Luvano Outdoor may update these Terms of Service from time to time. Updated terms will be published on our website.</p>
+        </section>
+
+        <section>
+          <h2 className="text-2xl text-white serif mb-4">13. Governing Law</h2>
+          <p>These Terms of Service are governed by the laws of Victoria, Australia.</p>
+        </section>
+
+        <section>
+          <h2 className="text-2xl text-white serif mb-4">14. Contact</h2>
+          <p>Luvano Outdoor</p>
+          <p>Website: <a href="https://www.luvanooutdoor.com" className="text-white hover:text-timber transition-colors underline">https://www.luvanooutdoor.com</a></p>
+          <p>Email: <a href="mailto:contact@luvanooutdoor.com" className="text-white hover:text-timber transition-colors underline">contact@luvanooutdoor.com</a></p>
+          <p>Phone: <a href="tel:0491124500" className="text-white hover:text-timber transition-colors underline">0491124500</a></p>
         </section>
       </div>
     </div>
@@ -2272,9 +2404,7 @@ const TermsPage = () => (
 );
 
 const CartPage = ({ 
-  upgrades, 
-  upgradeQuantities,
-  upgradeSizes,
+  cartUpgrades,
   setView, 
   forceComplete = false,
   onConfigurePergola,
@@ -2282,35 +2412,32 @@ const CartPage = ({
   onUpdateQuantity,
   onEnquire
 }: { 
-  upgrades: string[], 
-  upgradeQuantities: Record<string, number>,
-  upgradeSizes: Record<string, number>,
+  cartUpgrades: CartUpgrade[],
   setView: (v: ViewState) => void,
   forceComplete?: boolean,
   onConfigurePergola: () => void,
-  onRemoveUpgrade: (id: string) => void,
-  onUpdateQuantity: (id: string, delta: number) => void,
+  onRemoveUpgrade: (id: string, sizeIdx: number) => void,
+  onUpdateQuantity: (id: string, sizeIdx: number, delta: number) => void,
   onEnquire: (notes: string) => void
 }) => {
-  const selectedUpgrades = UPGRADES.filter(u => upgrades.includes(u.id));
-  const totalItems = selectedUpgrades.reduce((acc, u) => acc + (upgradeQuantities[u.id] || 1), 0);
-  const subtotal = selectedUpgrades.reduce((acc, u) => {
-    const quantity = upgradeQuantities[u.id] || 1;
-    let price = u.price || 0;
+  const totalItems = cartUpgrades.reduce((acc, item) => acc + item.quantity, 0);
+  const subtotal = cartUpgrades.reduce((acc, item) => {
+    const u = UPGRADES.find(up => up.id === item.id);
+    if (!u) return acc;
     
+    let price = u.price || 0;
     if (u.modelPricing) {
-      const sizeIdx = upgradeSizes[u.id] || 0;
-      // Find any model that has this size index (since we assume sizes are consistent across models for the same upgrade)
+      // Find any model that has this size index
       let foundPrice = 0;
       Object.values(u.modelPricing).forEach(m => {
-        if (!m.notCompatible && m.sizes && m.sizes[sizeIdx]) {
-          foundPrice = m.sizes[sizeIdx].price;
+        if (!m.notCompatible && m.sizes && m.sizes[item.sizeIdx]) {
+          foundPrice = m.sizes[item.sizeIdx].price;
         }
       });
       price = foundPrice || price;
     }
     
-    return acc + (price * quantity);
+    return acc + (price * item.quantity);
   }, 0);
   const [isProcessing, setIsProcessing] = useState(false);
   const [orderComplete, setOrderComplete] = useState(forceComplete);
@@ -2324,18 +2451,17 @@ const CartPage = ({
 
   const handleCheckout = async () => {
     if (subtotal === 0) {
-      const itemsList = selectedUpgrades.map(u => {
-        const qty = upgradeQuantities[u.id] || 1;
-        const sizeIdx = upgradeSizes[u.id];
+      const itemsList = cartUpgrades.map(item => {
+        const u = UPGRADES.find(up => up.id === item.id)!;
         let sizeLabel = '';
-        if (u.modelPricing && sizeIdx !== undefined) {
+        if (u.modelPricing) {
           Object.values(u.modelPricing).forEach(m => {
-            if (!m.notCompatible && m.sizes && m.sizes[sizeIdx]) {
-              sizeLabel = ` (${m.sizes[sizeIdx].dimensions})`;
+            if (!m.notCompatible && m.sizes && m.sizes[item.sizeIdx]) {
+              sizeLabel = ` (${m.sizes[item.sizeIdx].dimensions})`;
             }
           });
         }
-        return `- ${u.name}${sizeLabel} (Qty: ${qty})`;
+        return `- ${u.name}${sizeLabel} (Qty: ${item.quantity})`;
       }).join('\n');
       const notes = `I am enquiring about purchasing the following products without a full pergola system:\n\n${itemsList}\n\nThese are for an existing space or replacement parts.`;
       onEnquire(notes);
@@ -2411,20 +2537,20 @@ const CartPage = ({
             <span className="section-label">Your Selection</span>
             <h1 className="text-4xl md:text-7xl font-light serif mb-12">Shopping <span className="italic">Cart</span></h1>
             
-            {selectedUpgrades.length === 0 ? (
+            {cartUpgrades.length === 0 ? (
               <div className="p-12 border border-white/10 text-center">
                 <p className="text-zinc-500 mb-8">Your cart is currently empty.</p>
                 <button onClick={() => setView('upgrades')} className="btn-premium">Browse Upgrades</button>
               </div>
             ) : (
               <div className="space-y-4">
-                {selectedUpgrades.map(u => {
-                  const quantity = upgradeQuantities[u.id] || 1;
+                {cartUpgrades.map((item, idx) => {
+                  const u = UPGRADES.find(up => up.id === item.id)!;
                   return (
-                    <div key={u.id} className="p-8 border border-white/10 flex justify-between items-center bg-white/5 group">
+                    <div key={`${item.id}-${item.sizeIdx}-${idx}`} className="p-8 border border-white/10 flex justify-between items-center bg-white/5 group">
                       <div className="flex items-center gap-6">
                         <button 
-                          onClick={() => onRemoveUpgrade(u.id)}
+                          onClick={() => onRemoveUpgrade(item.id, item.sizeIdx)}
                           className="w-10 h-10 rounded-full border border-white/10 flex items-center justify-center hover:bg-red-500 hover:border-red-500 transition-all text-zinc-500 hover:text-white"
                           title="Remove from cart"
                         >
@@ -2432,33 +2558,39 @@ const CartPage = ({
                         </button>
                         <div>
                           <h3 className="text-xl serif">{u.name}</h3>
-                          {u.modelPricing && upgradeSizes[u.id] !== undefined && (
+                          {u.modelPricing && (
                             <p className="text-[10px] text-zinc-500 uppercase tracking-widest mt-1">
                               Size: {(() => {
-                                const sizeIdx = upgradeSizes[u.id];
                                 let label = '';
                                 Object.values(u.modelPricing).forEach(m => {
-                                  if (!m.notCompatible && m.sizes && m.sizes[sizeIdx]) {
-                                    label = m.sizes[sizeIdx].dimensions;
+                                  if (!m.notCompatible && m.sizes && m.sizes[item.sizeIdx]) {
+                                    label = m.sizes[item.sizeIdx].dimensions;
                                   }
                                 });
-                                return label;
+                                return label || 'Standard';
                               })()}
                             </p>
                           )}
                           <p className="text-xs text-zinc-500 uppercase tracking-widest mt-1">{u.description}</p>
-                          {quantity > 1 && (
-                            <div className="flex items-center gap-3 mt-3">
-                              <p className="text-[10px] text-timber font-bold uppercase tracking-widest">Quantity: {quantity}</p>
+                          <div className="flex items-center gap-3 mt-3">
+                            <p className="text-[10px] text-timber font-bold uppercase tracking-widest">Quantity: {item.quantity}</p>
+                            <div className="flex items-center gap-2">
                               <button 
-                                onClick={() => onUpdateQuantity(u.id, -1)}
+                                onClick={() => onUpdateQuantity(item.id, item.sizeIdx, -1)}
                                 className="w-6 h-6 rounded-full border border-white/10 flex items-center justify-center hover:bg-white/10 transition-all text-white"
                                 title="Reduce quantity"
                               >
                                 <Minus size={10} />
                               </button>
+                              <button 
+                                onClick={() => onUpdateQuantity(item.id, item.sizeIdx, 1)}
+                                className="w-6 h-6 rounded-full border border-white/10 flex items-center justify-center hover:bg-white/10 transition-all text-white"
+                                title="Increase quantity"
+                              >
+                                <Plus size={10} />
+                              </button>
                             </div>
-                          )}
+                          </div>
                         </div>
                       </div>
                       <div className="text-right">
@@ -2466,25 +2598,23 @@ const CartPage = ({
                           ${(() => {
                             let price = u.price || 0;
                             if (u.modelPricing) {
-                              const sizeIdx = upgradeSizes[u.id] || 0;
                               Object.values(u.modelPricing).forEach(m => {
-                                if (!m.notCompatible && m.sizes && m.sizes[sizeIdx]) {
-                                  price = m.sizes[sizeIdx].price;
+                                if (!m.notCompatible && m.sizes && m.sizes[item.sizeIdx]) {
+                                  price = m.sizes[item.sizeIdx].price;
                                 }
                               });
                             }
-                            return (price * quantity).toLocaleString();
+                            return (price * item.quantity).toLocaleString();
                           })()}
                         </p>
-                        {quantity > 1 && (
+                        {item.quantity > 1 && (
                           <p className="text-[10px] text-zinc-500 mt-1">
                             ${(() => {
                               let price = u.price || 0;
                               if (u.modelPricing) {
-                                const sizeIdx = upgradeSizes[u.id] || 0;
                                 Object.values(u.modelPricing).forEach(m => {
-                                  if (!m.notCompatible && m.sizes && m.sizes[sizeIdx]) {
-                                    price = m.sizes[sizeIdx].price;
+                                  if (!m.notCompatible && m.sizes && m.sizes[item.sizeIdx]) {
+                                    price = m.sizes[item.sizeIdx].price;
                                   }
                                 });
                               }
@@ -2569,7 +2699,7 @@ const CartPage = ({
 
               <button 
                 onClick={handleCheckout}
-                disabled={isProcessing || selectedUpgrades.length === 0}
+                disabled={isProcessing || cartUpgrades.length === 0}
                 className="btn-premium w-full flex items-center justify-center gap-2 mb-4"
               >
                 {isProcessing ? 'Processing...' : (subtotal === 0 ? 'Enquire Now' : 'Check Out')}
@@ -2666,9 +2796,7 @@ export default function App() {
   const [selectedRange, setSelectedRange] = useState<PergolaRange | null>(null);
   const [configuratorRange, setConfiguratorRange] = useState<PergolaRange | null>(null);
   const [configuratorSizeIdx, setConfiguratorSizeIdx] = useState<number>(0);
-  const [preSelectedUpgrades, setPreSelectedUpgrades] = useState<string[]>([]);
-  const [upgradeQuantities, setUpgradeQuantities] = useState<Record<string, number>>({});
-  const [upgradeSizes, setUpgradeSizes] = useState<Record<string, number>>({});
+  const [cartUpgrades, setCartUpgrades] = useState<CartUpgrade[]>([]);
   const [hasVisitedConfigurator, setHasVisitedConfigurator] = useState(false);
   const [shouldScrollToSummary, setShouldScrollToSummary] = useState(false);
   const [shouldScrollToIntro, setShouldScrollToIntro] = useState(false);
@@ -2699,7 +2827,7 @@ export default function App() {
     setView('configurator');
   };
 
-  const totalCartItems = preSelectedUpgrades.reduce((acc, id) => acc + (upgradeQuantities[id] || 1), 0);
+  const totalCartItems = cartUpgrades.reduce((acc, item) => acc + item.quantity, 0);
 
   const handleCartClick = () => {
     if (view === 'configurator') {
@@ -2707,7 +2835,7 @@ export default function App() {
       if (summary) {
         summary.scrollIntoView({ behavior: 'smooth', block: 'center' });
       }
-    } else if (preSelectedUpgrades.length > 0) {
+    } else if (cartUpgrades.length > 0) {
       setView('cart');
     } else {
       setView('selection');
@@ -2736,12 +2864,8 @@ export default function App() {
             {view === 'upgrades' && (
               <UpgradesPage 
                 setView={setView} 
-                preSelectedUpgrades={preSelectedUpgrades} 
-                setPreSelectedUpgrades={setPreSelectedUpgrades} 
-                upgradeQuantities={upgradeQuantities}
-                setUpgradeQuantities={setUpgradeQuantities}
-                upgradeSizes={upgradeSizes}
-                setUpgradeSizes={setUpgradeSizes}
+                cartUpgrades={cartUpgrades}
+                setCartUpgrades={setCartUpgrades}
                 onAutoSelectRange={(range) => {
                   setConfiguratorRange(range);
                   setConfiguratorSizeIdx(0);
@@ -2755,12 +2879,8 @@ export default function App() {
               <ConfiguratorPage 
                 initialRange={configuratorRange} 
                 initialSizeIdx={configuratorSizeIdx}
-                initialUpgrades={preSelectedUpgrades}
-                initialQuantities={upgradeQuantities}
-                initialSizes={upgradeSizes}
-                onUpdateUpgrades={(upgrades) => setPreSelectedUpgrades(upgrades)}
-                onUpdateQuantities={(quantities) => setUpgradeQuantities(quantities)}
-                onUpdateSizes={(sizes) => setUpgradeSizes(sizes)}
+                initialCartUpgrades={cartUpgrades}
+                onUpdateCartUpgrades={(upgrades) => setCartUpgrades(upgrades)}
                 shouldScrollToSummary={shouldScrollToSummary}
                 onScrolledToSummary={() => setShouldScrollToSummary(false)}
                 shouldScrollToIntro={shouldScrollToIntro}
@@ -2769,31 +2889,19 @@ export default function App() {
             )}
             {view === 'cart' && (
               <CartPage 
-                upgrades={preSelectedUpgrades} 
-                upgradeQuantities={upgradeQuantities}
-                upgradeSizes={upgradeSizes}
+                cartUpgrades={cartUpgrades}
                 setView={setView}
                 forceComplete={stripeSuccess}
                 onConfigurePergola={() => setView('configurator')}
-                onRemoveUpgrade={(id) => {
-                  setPreSelectedUpgrades(prev => prev.filter(u => u !== id));
-                  setUpgradeQuantities(prev => {
-                    const next = { ...prev };
-                    delete next[id];
-                    return next;
-                  });
-                  setUpgradeSizes(prev => {
-                    const next = { ...prev };
-                    delete next[id];
-                    return next;
-                  });
+                onRemoveUpgrade={(id, sizeIdx) => {
+                  setCartUpgrades(prev => prev.filter(u => !(u.id === id && u.sizeIdx === sizeIdx)));
                 }}
-                onUpdateQuantity={(id, delta) => {
-                  setUpgradeQuantities(prev => {
-                    const current = prev[id] || 1;
-                    const next = Math.max(1, current + delta);
-                    return { ...prev, [id]: next };
-                  });
+                onUpdateQuantity={(id, sizeIdx, delta) => {
+                  setCartUpgrades(prev => prev.map(u => 
+                    (u.id === id && u.sizeIdx === sizeIdx) 
+                      ? { ...u, quantity: Math.max(1, u.quantity + delta) } 
+                      : u
+                  ));
                 }}
                 onEnquire={(notes) => {
                   setEnquiryNotes(notes);

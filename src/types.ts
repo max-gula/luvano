@@ -39,4 +39,10 @@ export interface Upgrade {
   exclusiveTo?: PergolaRange[];
 }
 
+export interface CartUpgrade {
+  id: string;
+  sizeIdx: number;
+  quantity: number;
+}
+
 export type ViewState = 'home' | 'ranges' | 'upgrades' | 'process' | 'projects' | 'enquire' | 'contact' | 'configurator' | 'privacy' | 'terms' | 'warranty' | 'cart' | 'selection';
